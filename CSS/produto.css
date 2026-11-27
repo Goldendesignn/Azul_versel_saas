@@ -351,8 +351,7 @@ textarea {
   border: 0;
 }
 
-.product-fieldset legend,
-.product-form-title {
+.product-fieldset legend {
   margin-bottom: 11px;
   color: var(--text);
   font-size: 13px;
@@ -779,45 +778,6 @@ textarea {
   text-align: center;
 }
 
-.product-customer-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.product-customer-form input,
-.product-customer-form textarea {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  background: var(--surface);
-  color: var(--text);
-  outline: none;
-}
-
-.product-customer-form input {
-  height: 48px;
-  padding: 0 13px;
-}
-
-.product-customer-form textarea {
-  grid-column: 1 / -1;
-  min-height: 76px;
-  resize: vertical;
-  padding: 12px 13px;
-}
-
-.product-customer-form input:focus,
-.product-customer-form textarea:focus {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 12%, transparent);
-}
-
-.product-customer-form .is-invalid {
-  border-color: var(--red);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 12%, transparent);
-}
-
 .product-form-error {
   grid-column: 1 / -1;
   min-height: 18px;
@@ -846,16 +806,6 @@ textarea {
 .product-whatsapp-button:disabled {
   opacity: .55;
   cursor: not-allowed;
-}
-
-.product-whatsapp-icon {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .2);
-  font-size: 14px;
 }
 
 .product-loading,
@@ -1172,14 +1122,6 @@ textarea {
 
   .product-title {
     font-size: clamp(28px, 9vw, 40px);
-  }
-
-  .product-customer-form {
-    grid-template-columns: 1fr;
-  }
-
-  .product-customer-form textarea {
-    grid-column: 1;
   }
 
   .product-whatsapp-button {

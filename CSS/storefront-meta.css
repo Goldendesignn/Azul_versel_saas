@@ -1,0 +1,39 @@
+.storefront-meta-preferences {
+  display: block;
+  margin: 0 auto 96px;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.storefront-meta-notice {
+  position: fixed;
+  z-index: 50;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(86px, calc(env(safe-area-inset-bottom) + 74px));
+  max-width: 450px;
+  margin: auto;
+  padding: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 15%);
+  font-size: .875rem;
+}
+
+.storefront-meta-notice p { margin: 0 0 8px; }
+.storefront-meta-notice button {
+  margin-right: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+
+.storefront-meta-preferences[hidden], .storefront-meta-notice[hidden] { display: none; }

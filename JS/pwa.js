@@ -132,6 +132,8 @@
 
   installMobileButtonFeedback();
 
+  if (document.currentScript && document.currentScript.hasAttribute("data-storefront")) return;
+
   if (!("serviceWorker" in navigator)) return;
 
   var refreshing = false;

@@ -1685,10 +1685,32 @@
                 </div>
               </div>
 
-              <div class="form-group online-wide">
-                <label class="form-label">Facebook Ads Pixel</label>
-                <input type="text" class="form-input" id="pixel_facebook" placeholder="pixellllllllll">
-              </div>
+              <section class="form-group online-wide" id="online-meta-settings" aria-labelledby="online-meta-title">
+                <h3 id="online-meta-title" class="form-label">Meta Ads</h3>
+                <p id="online-meta-status" class="online-store-status" role="status">A verificar a ligação Meta…</p>
+                <form id="online-meta-form" class="online-store-form" onsubmit="saveOnlineMetaConnection(event)" hidden>
+                  <div class="form-group">
+                    <label class="form-label" for="pixel_facebook">ID do Pixel ou conjunto de dados Meta</label>
+                    <input type="text" class="form-input" id="pixel_facebook" name="pixel" inputmode="numeric" maxlength="32" pattern="[0-9]{5,32}" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="online-meta-token">Token da API de Conversões</label>
+                    <input type="password" class="form-input" id="online-meta-token" name="token" autocomplete="new-password" maxlength="4096" spellcheck="false">
+                    <small id="online-meta-token-hint"></small>
+                  </div>
+                  <details class="online-wide">
+                    <summary>Código de teste (opcional)</summary>
+                    <label class="form-label" for="online-meta-test-code">Código de eventos de teste da Meta</label>
+                    <input type="text" class="form-input" id="online-meta-test-code" name="testCode" maxlength="64" autocomplete="off">
+                    <small>Retire o código depois de concluir os testes.</small>
+                  </details>
+                  <div class="online-store-actions online-wide">
+                    <button type="submit" class="form-submit">Guardar ligação Meta</button>
+                    <button type="button" class="filter-btn ghost" id="online-meta-disconnect" onclick="disconnectOnlineMeta()" hidden>Desligar Meta</button>
+                    <a href="https://business.facebook.com/events_manager2" target="_blank" rel="noopener noreferrer">Abrir Gestor de Eventos</a>
+                  </div>
+                </form>
+              </section>
               
               <label class="online-store-toggle compact">
                 <input type="checkbox" id="online-show-stock" checked>

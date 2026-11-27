@@ -1,41 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt" class="shop-style-pending">
+<html lang="pt">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0b3d91">
   <title>Loja Azul</title>
-  <style>
-    html.shop-style-pending {
-      background: #f8f6f1;
-    }
-
-    html.shop-style-pending::before {
-      content: "A carregar loja...";
-      position: fixed;
-      inset: 0;
-      z-index: 2147483647;
-      display: grid;
-      place-items: center;
-      background: #f8f6f1;
-      color: #8c877f;
-      font: 800 16px Arial, Helvetica, sans-serif;
-    }
-
-    html.shop-style-pending body {
-      opacity: 0 !important;
-      pointer-events: none;
-    }
-    .shop-load-more-btn {
-  grid-column: 1 / -1;
-}
-    .shop-product-image img,
-.shop-product-image video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-  </style>
   <script>
     (function() {
       function param(name) {
@@ -68,6 +37,12 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="Assets/icon-192.png" type="image/png">
   <link rel="stylesheet" href="CSS/loja.css">
+  <link rel="stylesheet" href="CSS/storefront-meta.css">
+  <link rel="preconnect" href="https://nekxpfooskfxeafbpjqp.supabase.co" crossorigin>
+  <script src="JS/supabase.js" defer></script>
+  <script src="JS/storefront.js" defer></script>
+  <script src="JS/storefront-meta.js" defer></script>
+  <script src="JS/loja.js" defer></script>
 </head>
 <body>
   <main class="shop-shell">
@@ -130,7 +105,7 @@
     <div class="shop-content-grid">
       <div class="shop-catalog-panel">
         <section class="shop-search">
-          <input type="text" id="shopSearch" placeholder="Pesquisar produto, categoria, tamanho...">
+          <input type="text" id="shopSearch" maxlength="120" placeholder="Pesquisar produto, categoria, tamanho...">
         </section>
 
         <section class="shop-products" id="shopProducts">
@@ -158,25 +133,26 @@
             <div class="shop-empty">Nenhum produto no carrinho.</div>
           </div>
 
-          <div class="shop-customer-form">
-            <div class="shop-customer-title">Dados para entrega</div>
-            <input type="text" id="shopCustomerName" placeholder="O seu nome" autocomplete="name">
-            <input type="tel" id="shopCustomerPhone" placeholder="WhatsApp: ex. 244923000000" autocomplete="tel">
-            <textarea id="shopCustomerAddress" placeholder="Endereco de entrega" rows="3" autocomplete="street-address"></textarea>
-            <div class="shop-form-error" id="shopFormError"></div>
+          <form id="shopCheckout" class="shop-customer-form" novalidate>
+            <h2 class="shop-customer-title">Dados para entrega</h2>
+            <label for="shopCustomerName">Nome</label>
+            <input type="text" id="shopCustomerName" autocomplete="name" maxlength="120" required>
+            <label for="shopCustomerPhone">Número de WhatsApp</label>
+            <input type="tel" id="shopCustomerPhone" placeholder="Ex.: +244 923 000 000" autocomplete="tel" maxlength="32" required>
+            <label for="shopCustomerAddress">Endereço de entrega</label>
+            <textarea id="shopCustomerAddress" rows="3" autocomplete="street-address" maxlength="500" required></textarea>
+            <div class="shop-form-error" id="shopFormError" role="alert"></div>
+            <button type="submit" class="shop-whatsapp-btn" id="shopWhatsappBtn" disabled>Confirmar encomenda</button>
+          </form>
+          <div class="shop-order-confirmation" id="shopOrderConfirmation" hidden>
+            <p id="shopOrderReceipt" role="status" tabindex="-1"></p>
+            <a class="shop-whatsapp-btn" id="shopOrderWhatsApp" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
           </div>
-
-          <button type="button" class="shop-whatsapp-btn" id="shopWhatsappBtn" onclick="sendShopCartToWhatsApp()" disabled>
-            Enviar pedido no WhatsApp
-          </button>
         </div>
       </aside>
     </div>
   </main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.js" defer></script>
-<script src="JS/supabase.js" defer></script>
-<script src="JS/loja.js" defer></script>
-<script src="JS/pwa.js" defer></script>
+<script src="JS/pwa.js" defer data-storefront></script>
 </body>
 </html>

@@ -2405,6 +2405,19 @@ html[data-theme="dark"] .quick-start-grid strong {
   background: #fff;
 }
 
+#online-meta-form[hidden], #online-meta-disconnect[hidden] {
+  display: none;
+}
+
+#online-meta-settings {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+#online-meta-settings h3 { margin: 0; }
+#online-meta-settings summary { cursor: pointer; margin-bottom: 6px; }
+#online-meta-settings .online-store-status { margin: 0; }
+
 .online-store-status {
   color: var(--muted);
   font-size: 12px;

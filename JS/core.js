@@ -9562,17 +9562,143 @@ function selectAllOnlineProducts(select) {
   renderOnlineProductList();
 }
 
+function renderOnlineMetaSettings(organizationId, settings) {
+  var form = document.getElementById("online-meta-form");
+  var status = document.getElementById("online-meta-status");
+  if (!settings.can_manage || form.dataset.organizationId !== organizationId) {
+    form.elements.token.value = "";
+  }
+  form.dataset.organizationId = organizationId;
+  form.hidden = !settings.can_manage || !settings.store_exists;
+  if (!settings.can_manage) {
+    status.textContent = settings.status_message || "Só o proprietário da loja pode gerir a ligação à Meta.";
+    return;
+  }
+
+  form.elements.pixel.value = settings.pixel_id || "";
+  form.elements.testCode.value = settings.test_event_code || "";
+  form.elements.token.required = !settings.has_token;
+  document.getElementById("online-meta-disconnect").hidden = !settings.pixel_id;
+  document.getElementById("online-meta-token-hint").textContent = settings.has_token
+    ? "Deixe em branco para manter o token. Se mudar de Pixel, introduza o novo token."
+    : "No Gestor de Eventos, abra as definições do Pixel e gere um token da API de Conversões.";
+
+  if (!settings.store_exists) {
+    status.textContent = "Guarde a configuração da loja para ligar à Meta.";
+  } else if (!settings.has_token) {
+    status.textContent = settings.pixel_id
+      ? "Pixel disponível. Guarde o token para gerir o envio de compras nesta loja."
+      : "Meta por configurar.";
+  } else {
+    var mode = settings.test_event_code ? "Modo de teste. " : "";
+    if (settings.last_error) {
+      status.textContent = mode + "A Meta ainda não aceitou a última compra. Verifique o Pixel e o token.";
+    } else if (settings.last_sent_at) {
+      status.textContent = mode + "Última compra aceite pela Meta em " + formatOnlineOrderDate(settings.last_sent_at) + ".";
+    } else {
+      status.textContent = mode + "Configuração guardada. A aguardar o primeiro pagamento enviado à Meta.";
+    }
+  }
+}
+
+async function loadOnlineMetaSettings(organizationId) {
+  if (!organizationId) return;
+  var form = document.getElementById("online-meta-form");
+  if (!form) return;
+  organizationId = String(organizationId);
+  if (form.dataset.organizationId !== organizationId) {
+    renderOnlineMetaSettings(organizationId, { status_message: "A verificar a ligação Meta…" });
+  }
+
+  var settings;
+  try {
+    var result = await supabaseClient.rpc("get_online_meta_settings", { p_org_id: organizationId });
+    if (result.error) throw result.error;
+    settings = result.data || {};
+  } catch (error) {
+    var unavailable = error.code === "PGRST202" || error.code === "42883";
+    settings = { status_message: unavailable
+      ? "A configuração Meta ainda não foi ativada neste servidor."
+      : "Não foi possível carregar a ligação Meta. Clique em Atualizar para tentar novamente." };
+  }
+
+  if (String(getAzulOrganizationId()) === organizationId && !form.querySelector('button[type="submit"]').disabled) {
+    renderOnlineMetaSettings(organizationId, settings);
+  }
+}
+
+async function updateOnlineMetaConnection(disconnect) {
+  var form = document.getElementById("online-meta-form");
+  var organizationId = getAzulOrganizationId();
+  if (!organizationId || form.dataset.organizationId !== String(organizationId)) return;
+  var button = form.querySelector('button[type="submit"]');
+  var disconnectButton = document.getElementById("online-meta-disconnect");
+  if (button.disabled) return;
+
+  var pixel = form.elements.pixel.value.trim();
+  var token = form.elements.token.value.trim();
+  var testCode = form.elements.testCode.value.trim();
+  if (!disconnect && (!/^[0-9]{5,32}$/.test(pixel) || (token && (token.length < 20 || /\s/.test(token))) ||
+    (testCode && !/^[A-Za-z0-9_-]{1,64}$/.test(testCode)))) {
+    toast("Verifique o Pixel, o token e o código de teste.", "error");
+    return;
+  }
+
+  button.disabled = disconnectButton.disabled = true;
+  try {
+    var result = await supabaseClient.rpc("set_online_meta_settings", {
+      p_org_id: organizationId,
+      p_pixel_id: disconnect ? null : pixel,
+      p_access_token: disconnect ? null : (token || null),
+      p_test_event_code: disconnect ? null : (testCode || null)
+    });
+    if (result.error) {
+      var message = result.error.code === "22023" ? result.error.message : "Não foi possível guardar a ligação Meta.";
+      toast(message, "error");
+      return;
+    }
+    if (String(getAzulOrganizationId()) !== String(organizationId)) return;
+    form.elements.token.value = "";
+    renderOnlineMetaSettings(organizationId, result.data || {});
+    if (onlineStoreSettings) {
+      onlineStoreSettings.facebook_pixel_id = result.data.pixel_id || "";
+      try {
+        localStorage.setItem("azul_online_store_updated", JSON.stringify({
+          organization_id: organizationId, slug: onlineStoreSettings.slug || "", at: Date.now()
+        }));
+      } catch (error) {}
+    }
+    toast(disconnect ? "Ligação Meta desligada." : "Configuração Meta guardada.", "success");
+  } catch (error) {
+    toast("Não foi possível guardar a ligação Meta.", "error");
+  } finally {
+    button.disabled = disconnectButton.disabled = false;
+  }
+}
+
+function saveOnlineMetaConnection(event) {
+  event.preventDefault();
+  return updateOnlineMetaConnection(false);
+}
+
+function disconnectOnlineMeta() {
+  if (window.confirm("Desligar a Meta e remover o token guardado desta loja?")) {
+    return updateOnlineMetaConnection(true);
+  }
+}
+
 async function loadOnlineStoreSettings(forceRefresh) {
   if (onlineStoreLoading && !forceRefresh) return;
   onlineStoreLoading = true;
   setOnlineStoreStatus("A carregar loja online...", false);
+  var organizationId = getAzulOrganizationId();
+  loadOnlineMetaSettings(organizationId);
 
   try {
     if (!products || !products.length || forceRefresh) {
       await loadProducts(forceRefresh);
     }
 
-    var organizationId = getAzulOrganizationId();
     await loadOnlineProductPresentation(organizationId);
     var result = await supabaseClient
       .from("online_store_settings")
@@ -9600,13 +9726,6 @@ async function loadOnlineStoreSettings(forceRefresh) {
     };
 
     applyOnlineStoreForm(onlineStoreSettings);
-    
-    // Remplissage explicite de l'input du Pixel Facebook
-    var pixelInput = document.getElementById("pixel_facebook");
-    if (pixelInput) {
-      pixelInput.value = onlineStoreSettings.facebook_pixel_id || "";
-    }
-
     renderOnlineProductList();
     setOnlineStoreStatus(onlineStoreSettings.active ? "Loja online ativa." : "Loja online desativada.", false);
     if (onlineCurrentTab === "orders") loadOnlineOrders();
@@ -9656,11 +9775,8 @@ async function saveOnlineStoreSettings() {
     font_family: getOnlineFontFamily((document.getElementById("online-font-family") || {}).value),
     logo_url: String((document.getElementById("online-logo-url") || {}).value || "").trim(),
     show_stock: !!((document.getElementById("online-show-stock") || {}).checked),
-    product_ids: productIds,
-    // Ajout de la valeur du Pixel Facebook nettoyée (sans espaces superflus)
-    facebook_pixel_id: String((document.getElementById("pixel_facebook") || {}).value || "").trim()
+    product_ids: productIds
   };
-  console.log(document.getElementById("pixel_facebook").value);
   try {
     var result = await supabaseClient
       .from("online_store_settings")
@@ -9672,6 +9788,7 @@ async function saveOnlineStoreSettings() {
 
     onlineStoreSettings = result.data;
     applyOnlineStoreForm(onlineStoreSettings);
+    loadOnlineMetaSettings(organizationId);
     renderOnlineProductList();
     try {
       localStorage.setItem("azul_online_store_updated", JSON.stringify({
@@ -9866,6 +9983,7 @@ function renderOnlineOrders() {
       '</div>' +
       '<div class="online-order-total">' + fmt(order.total || 0) + '</div>' +
       renderOnlineOrderPlanForm(order) +
+      renderOnlineOrderPayment(order) +
       '<div class="online-order-actions">' +
         (waLink ? '<a href="' + waLink + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' : '') +
         renderOnlineOrderStatusButtons(order) +
@@ -9945,7 +10063,7 @@ async function loadOnlineOrders() {
 
     var result = await supabaseClient
       .from("online_orders")
-      .select("*, online_order_items(*)")
+      .select("*, online_order_items(*), online_order_payments(amount,paid_at)")
       .eq("organization_id", organizationId)
       .order("created_at", { ascending: false })
       .limit(100);
@@ -9960,6 +10078,54 @@ async function loadOnlineOrders() {
     if (list) {
       list.innerHTML = '<div class="empty">Erro ao carregar encomendas. Executa SQL/online_store.sql no Supabase.</div>';
     }
+  }
+}
+
+function renderOnlineOrderPayment(order) {
+  var payment = Array.isArray(order.online_order_payments)
+    ? order.online_order_payments[0]
+    : order.online_order_payments;
+  if (payment) {
+    return '<p class="online-order-payment"><strong>Pagamento encaixado:</strong> '
+      + escapeDespesaHtml(fmt(payment.amount)) + ' · ' + escapeDespesaHtml(formatOnlineOrderDate(payment.paid_at)) + '</p>';
+  }
+  if (order.status !== "delivered") return "";
+
+  var id = escapeDespesaHtml(order.id);
+  return '<form class="online-order-plan" data-order-id="' + id + '" onsubmit="recordOnlineOrderPayment(event)">' +
+    '<div class="online-plan-field"><label for="online-paid-amount-' + id + '">Valor recebido (Kz)</label>' +
+    '<input name="amount" id="online-paid-amount-' + id + '" type="number" step="0.01" min="0.01" required value="' +
+      escapeDespesaHtml(String(Number(order.total) || "")) + '"></div>' +
+    '<div class="online-plan-field"><label for="online-paid-date-' + id + '">Hora do pagamento (opcional)</label>' +
+    '<input name="paidAt" id="online-paid-date-' + id + '" type="datetime-local"></div>' +
+    '<button type="submit" class="primary">Registar pagamento encaixado</button></form>';
+}
+
+async function recordOnlineOrderPayment(event) {
+  event.preventDefault();
+  var form = event.currentTarget;
+  var button = form.querySelector("button[type=submit]");
+  if (button.disabled || !form.reportValidity()) return;
+
+  var args = {
+    p_order_id: form.dataset.orderId,
+    p_org_id: getAzulOrganizationId(),
+    p_amount: form.elements.amount.valueAsNumber
+  };
+  if (form.elements.paidAt.value) {
+    args.p_paid_at = new Date(form.elements.paidAt.value).toISOString();
+  }
+
+  button.disabled = true;
+  try {
+    var result = await supabaseClient.rpc("record_online_order_payment", args);
+    if (result.error) throw result.error;
+    toast("Pagamento encaixado registado.", "success");
+    await loadOnlineOrders();
+  } catch (error) {
+    toast("Erro ao registar pagamento: " + (error.message || error), "error");
+  } finally {
+    button.disabled = false;
   }
 }
 

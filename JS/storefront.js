@@ -1,0 +1,95 @@
+function storefrontVariations(product) {
+  var value = product && product.variations;
+  var rows = [];
+
+  if (Array.isArray(value)) {
+    rows = value;
+  } else if (typeof value === "string" && value.trim()) {
+    try {
+      var parsed = JSON.parse(value);
+      rows = Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      rows = value.split(/[|,;/]+/);
+    }
+  }
+
+  if (!rows.length && product && product.variation) {
+    rows = String(product.variation).split(/[|,;/]+/);
+  }
+
+  var seen = new Set();
+  return rows.map(function(row) {
+    if (row && typeof row === "object") {
+      return String(row.label || row.name || row.value || row.size || "").trim();
+    }
+    return String(row || "").trim();
+  }).filter(function(label) {
+    var key = label.toLowerCase();
+    if (!label || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+async function storefrontRpc(name, args, signal) {
+  var response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+    signal: signal || AbortSignal.timeout(12000)
+  });
+  var payload = await response.json();
+  if (!response.ok) {
+    var error = new Error(payload.message || "Não foi possível carregar a loja.");
+    error.code = payload.code;
+    throw error;
+  }
+  return payload;
+}
+
+async function fetchStorefront(org, slug, productId, signal) {
+  var args = { p_org_id: org || null, p_slug: org ? null : (slug || null) };
+  var fallbackKey = "azul_storefront_legacy_until";
+  var legacyUntil = 0;
+  try { legacyUntil = Number(sessionStorage.getItem(fallbackKey)) || 0; } catch (error) {}
+  if (legacyUntil > Date.now()) return storefrontRpc("get_online_store", args, signal);
+  try {
+    return await storefrontRpc("get_storefront_page", Object.assign({}, args, {
+      p_product_id: productId || null
+    }), signal);
+  } catch (error) {
+    if (error.code !== "PGRST202") throw error;
+    try { sessionStorage.setItem(fallbackKey, String(Date.now() + 60000)); } catch (storageError) {}
+    return storefrontRpc("get_online_store", args, signal);
+  }
+}
+
+function storefrontCacheKey(org, slug, detail) {
+  var storeKey = org ? "org:" + org : "slug:" + String(slug || "").toLowerCase();
+  return (detail ? "azul_storefront_v2:" : "azul_storefront_v3:") + storeKey + (detail ? ":detail" : ":catalogue");
+}
+
+function readStorefrontCache(org, slug, productId) {
+  try {
+    var state = JSON.parse(sessionStorage.getItem(storefrontCacheKey(org, slug, !!productId)) || "null");
+    if (!state || state.productId !== (productId || null) || Date.now() - state.time > 120000) return null;
+    return state.data;
+  } catch (error) {
+    return null;
+  }
+}
+
+function writeStorefrontCache(org, slug, productId, data) {
+  try {
+    sessionStorage.setItem(storefrontCacheKey(org, slug, !!productId), JSON.stringify({
+      productId: productId || null, time: Date.now(), data: data
+    }));
+  } catch (error) {}
+}
+
+function clearStorefrontCache(org, slug) {
+  try {
+    sessionStorage.removeItem(storefrontCacheKey(org, slug, false));
+    sessionStorage.removeItem(storefrontCacheKey(org, slug, true));
+  } catch (error) {}
+}
