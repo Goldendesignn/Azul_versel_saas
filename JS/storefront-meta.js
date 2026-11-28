@@ -2,6 +2,7 @@ var storefrontMeta = (function() {
   var campaign = new URLSearchParams(location.search);
   var landingTime = Date.now();
   var pixelId = "";
+  var organizationId = "";
   var preferenceKey = "";
   var allowed = false;
   var initialized = new Set();
@@ -30,10 +31,46 @@ var storefrontMeta = (function() {
     document.head.appendChild(script);
   }
 
+  function sessionId() {
+    try {
+      var key = preferenceKey + ":session";
+      var existing = sessionStorage.getItem(key);
+      if (existing) return existing;
+      var id = crypto.randomUUID();
+      sessionStorage.setItem(key, id);
+      return id;
+    } catch (error) {
+      return null;
+    }
+  }
+
   function track(name, data, id, custom) {
     if (!allowed || !pixelId) return false;
-    window.fbq(custom ? "trackSingleCustom" : "trackSingle", pixelId, name, data || {},
-      id ? { eventID: id } : undefined);
+    var mirrored = !custom && ["PageView", "ViewContent", "AddToCart"].includes(name);
+    var visit = mirrored ? sessionId() : null;
+    var eventId = id || (visit ? crypto.randomUUID() : null);
+    try {
+      window.fbq(custom ? "trackSingleCustom" : "trackSingle", pixelId, name, data || {},
+        eventId ? { eventID: eventId } : undefined);
+    } catch (error) {}
+
+    if (visit) {
+      var match = attribution() || {};
+      var product = data && data.content_ids ? data.content_ids[0] : pageProduct && pageProduct.id;
+      storefrontRpc("enqueue_meta_web_event", {
+        p_org_id: organizationId,
+        p_event_id: eventId,
+        p_session_id: visit,
+        p_event_name: name,
+        p_consent: true,
+        p_product_id: product || null,
+        p_quantity: data && data.num_items ? data.num_items : null,
+        p_value: data && typeof data.value === "number" ? data.value : null,
+        p_fbc: match.fbc || null,
+        p_fbp: match.fbp || null,
+        p_on_product: location.pathname.endsWith("/produto.html")
+      }, undefined, true).catch(function() {});
+    }
     return true;
   }
 
@@ -117,7 +154,10 @@ var storefrontMeta = (function() {
       viewPage();
     } else {
       if (typeof window.fbq === "function") window.fbq("consent", "revoke");
-      try { sessionStorage.removeItem(preferenceKey + ":campaign"); } catch (error) {}
+      try {
+        sessionStorage.removeItem(preferenceKey + ":campaign");
+        sessionStorage.removeItem(preferenceKey + ":session");
+      } catch (error) {}
     }
     notice.hidden = true;
   }
@@ -135,6 +175,7 @@ var storefrontMeta = (function() {
     var key = "azul_meta_consent:" + store.organization_id + ":" + id;
     if (pixelId === id && preferenceKey === key) return;
     pixelId = id;
+    organizationId = store.organization_id;
     preferenceKey = key;
     var choice;
     try { choice = localStorage.getItem(key); } catch (error) {}

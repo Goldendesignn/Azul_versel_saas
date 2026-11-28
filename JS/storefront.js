@@ -31,11 +31,12 @@ function storefrontVariations(product) {
   });
 }
 
-async function storefrontRpc(name, args, signal) {
+async function storefrontRpc(name, args, signal, keepalive) {
   var response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",
     headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
     body: JSON.stringify(args),
+    keepalive: !!keepalive,
     signal: signal || AbortSignal.timeout(12000)
   });
   var payload = await response.json();

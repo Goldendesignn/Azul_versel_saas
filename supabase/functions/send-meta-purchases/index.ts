@@ -1,4 +1,18 @@
 type Destination = { pixelId: string; accessToken: string; testEventCode?: string };
+type WebEvent = {
+  organization_id: string;
+  event_id: string;
+  lease_id: string;
+  pixel_id: string;
+  event_name: string;
+  event_time: number;
+  event_source_url: string;
+  user_data: Record<string, unknown>;
+  custom_data: Record<string, unknown>;
+  test_event_code?: string | null;
+  access_token: string;
+};
+
 type Job = {
   order_id: string;
   organization_id: string;
@@ -45,30 +59,28 @@ async function submitPurchase(job: Job, destination: Destination) {
   };
   if (!Object.keys(userData).length) return { success: false, retry: false, failure: "missing_match_data" };
 
-  const response = await fetch("https://graph.facebook.com/v25.0/" + job.pixel_id + "/events", {
+  return sendGraph(destination, {
+    event_name: "Purchase",
+    event_time: Number(job.event_time),
+    event_id: "azul-paid-" + job.order_id,
+    // The courier collects the money in person at the customer's address.
+    action_source: "other",
+    user_data: userData,
+    custom_data: {
+      order_id: job.order_id, currency: "AOA", value: Number(job.amount), content_type: "product",
+      content_ids: job.contents.map((item) => item.id), contents: job.contents,
+      num_items: job.contents.reduce((sum, item) => sum + item.quantity, 0),
+    },
+  });
+}
+
+async function sendGraph(destination: Destination, event: Record<string, unknown>) {
+  const response = await fetch("https://graph.facebook.com/v25.0/" + destination.pixelId + "/events", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + destination.accessToken },
     signal: AbortSignal.timeout(10000),
-    body: JSON.stringify({
-      data: [{
-        event_name: "Purchase",
-        event_time: Number(job.event_time),
-        event_id: "azul-paid-" + job.order_id,
-        // The courier collects the money in person at the customer's address.
-        action_source: "other",
-        user_data: userData,
-        custom_data: {
-          order_id: job.order_id,
-          currency: "AOA",
-          value: Number(job.amount),
-          content_type: "product",
-          content_ids: job.contents.map((item) => item.id),
-          contents: job.contents,
-          num_items: job.contents.reduce((sum, item) => sum + item.quantity, 0),
-        },
-      }],
-      ...(destination.testEventCode && { test_event_code: destination.testEventCode }),
-    }),
+    body: JSON.stringify({ data: [event],
+      ...(destination.testEventCode && { test_event_code: destination.testEventCode }) }),
   });
   const result = await response.json().catch(() => ({}));
   if (response.ok && Number(result.events_received) === 1) {
@@ -140,7 +152,37 @@ Deno.serve(async (request) => {
         counts.database_errors++;
       }
     }));
-    return Response.json(counts, { status: counts.database_errors ? 503 : 200 });
+    let webEvents: WebEvent[] = [];
+    try {
+      webEvents = await dbRpc<WebEvent[]>("claim_meta_web_events", { p_limit: 30 });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "PGRST202") counts.database_errors++;
+    }
+    const webCounts = { sent: 0, retry: 0, failed: 0 };
+    await Promise.all(webEvents.map(async (job) => {
+      let result;
+      try {
+        result = await sendGraph({
+          pixelId: job.pixel_id, accessToken: job.access_token, testEventCode: job.test_event_code || undefined,
+        }, {
+          event_name: job.event_name, event_time: Number(job.event_time), event_id: job.event_id,
+          action_source: "website", event_source_url: job.event_source_url,
+          user_data: job.user_data, custom_data: job.custom_data,
+        });
+      } catch (_error) {
+        result = { success: false, retry: true, failure: "graph_network_error" };
+      }
+      try {
+        await dbRpc("finish_meta_web_event", {
+          p_org_id: job.organization_id, p_event_id: job.event_id, p_lease_id: job.lease_id,
+          p_success: result.success, p_retry: result.retry, p_failure: result.failure,
+        });
+        webCounts[result.success ? "sent" : result.retry ? "retry" : "failed"]++;
+      } catch (_error) {
+        counts.database_errors++;
+      }
+    }));
+    return Response.json({ ...counts, web: webCounts }, { status: counts.database_errors ? 503 : 200 });
   } catch (_error) {
     return Response.json({ error: "worker_unavailable" }, { status: 503 });
   }
