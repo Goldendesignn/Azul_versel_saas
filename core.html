@@ -1687,6 +1687,15 @@
 
               <section class="form-group online-wide" id="online-meta-settings" aria-labelledby="online-meta-title">
                 <h3 id="online-meta-title" class="form-label">Meta Ads</h3>
+                <details class="online-meta-guide">
+                  <summary class="filter-btn ghost">Guia de integração</summary>
+                  <ol>
+                    <li><strong>Abra a conta certa.</strong> No <a href="https://business.facebook.com/events_manager2" target="_blank" rel="noopener noreferrer">Gestor de Eventos da Meta</a>, selecione a empresa da sua loja e abra <strong>Fontes de dados</strong> ou <strong>Conjuntos de dados</strong>. Se ainda não tiver um Pixel, escolha <strong>Ligar dados → Web</strong> e siga a criação.</li>
+                    <li><strong>Copie o ID.</strong> Selecione o Pixel ou conjunto de dados da loja, abra <strong>Definições</strong> e copie o número indicado como ID do Pixel ou do conjunto de dados.</li>
+                    <li><strong>Gere o token no mesmo Pixel.</strong> Ainda em <strong>Definições</strong>, encontre <strong>API de Conversões</strong> e clique em <strong>Configurar manualmente → Gerar token de acesso</strong>. Se a opção estiver ausente, confirme que a sua conta tem permissões de programador na empresa Meta.</li>
+                    <li><strong>Guarde no Azul.</strong> Cole o número no campo <strong>ID do Pixel ou conjunto de dados Meta</strong> e o token em <strong>Token da API de Conversões</strong>. Clique em <strong>Guardar ligação Meta</strong>. Guarde o token apenas no campo protegido do Azul.</li>
+                  </ol>
+                </details>
                 <p id="online-meta-status" class="online-store-status" role="status">A verificar a ligação Meta…</p>
                 <form id="online-meta-form" class="online-store-form" onsubmit="saveOnlineMetaConnection(event)" hidden>
                   <div class="form-group">
@@ -1707,7 +1716,6 @@
                   <div class="online-store-actions online-wide">
                     <button type="submit" class="form-submit">Guardar ligação Meta</button>
                     <button type="button" class="filter-btn ghost" id="online-meta-disconnect" onclick="disconnectOnlineMeta()" hidden>Desligar Meta</button>
-                    <a href="https://business.facebook.com/events_manager2" target="_blank" rel="noopener noreferrer">Abrir Gestor de Eventos</a>
                   </div>
                 </form>
               </section>

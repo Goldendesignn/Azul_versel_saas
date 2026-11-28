@@ -2418,6 +2418,25 @@ html[data-theme="dark"] .quick-start-grid strong {
 #online-meta-settings summary { cursor: pointer; margin-bottom: 6px; }
 #online-meta-settings .online-store-status { margin: 0; }
 
+.online-meta-guide summary {
+  display: list-item;
+  width: fit-content;
+  max-width: 100%;
+  list-style-position: inside;
+}
+
+.online-meta-guide ol {
+  margin: 6px 0 0;
+  padding: 12px 16px 12px 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.online-meta-guide li + li { margin-top: 8px; }
+.online-meta-guide a { color: inherit; text-decoration: underline; }
+
 .online-store-status {
   color: var(--muted);
   font-size: 12px;
