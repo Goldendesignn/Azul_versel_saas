@@ -113,7 +113,8 @@ function storefrontCacheKey(org, slug, detail) {
 function readStorefrontCache(org, slug, productId) {
   try {
     var state = JSON.parse(sessionStorage.getItem(storefrontCacheKey(org, slug, !!productId)) || "null");
-    if (!state || state.productId !== (productId || null) || Date.now() - state.time > 120000) return null;
+    var ttl = productId ? 15000 : 120000;
+    if (!state || state.productId !== (productId || null) || Date.now() - state.time > ttl) return null;
     var update = JSON.parse(localStorage.getItem("azul_online_store_updated") || "null");
     if (update && update.at > state.time &&
         (org ? String(update.organization_id) === org : String(update.slug).toLowerCase() === String(slug).toLowerCase())) {

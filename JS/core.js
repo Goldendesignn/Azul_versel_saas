@@ -9248,7 +9248,8 @@ async function saveOnlineProductSizes(fromProductSave) {
     }
     try {
       localStorage.setItem("azul_online_store_updated", JSON.stringify({
-        organization_id: organizationId, slug: (onlineStoreSettings || {}).slug || "", at: Date.now()
+        organization_id: organizationId, slug: (onlineStoreSettings || {}).slug || "",
+        product_id: editor.productId, at: Date.now()
       }));
     } catch (error) {}
     return editor === onlineProductEditorState;

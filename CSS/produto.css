@@ -339,7 +339,7 @@ textarea {
 .product-variation-fieldset {
   min-width: 0;
   margin: 14px 0 18px;
-  scroll-margin-top: 96px;
+  scroll-margin-top: 86px;
 }
 
 .product-variation-list {
@@ -384,9 +384,43 @@ textarea {
   box-shadow: 0 8px 18px color-mix(in srgb, var(--blue) 22%, transparent);
 }
 
+.product-variation-option input:checked + span::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 4px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
 .product-variation-option input:focus-visible + span {
   outline: 2px solid var(--blue);
   outline-offset: 3px;
+}
+
+.product-size-error {
+  margin: 8px 0 0;
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.product-size-error:empty {
+  margin: 0;
+}
+
+.product-size-help {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--blue);
+  font-size: 13px;
+}
+
+.product-size-shortcut {
+  display: none;
 }
 
 .product-quantity {
@@ -1165,8 +1199,32 @@ textarea {
     border-top: 1px solid var(--border);
   }
 
+  .product-whatsapp-dock.has-sizes {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 8px;
+  }
+
+  .product-size-shortcut {
+    display: block;
+    min-height: 50px;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid var(--blue);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--blue);
+    font-size: 13px;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
   .product-whatsapp-dock .product-whatsapp-button {
     min-height: 50px;
+    padding: 5px 8px;
+    font-size: 14px;
+    text-align: center;
     box-shadow: none;
   }
 

@@ -28,7 +28,7 @@
       var freshDetail = false;
       try {
         var detail = JSON.parse(sessionStorage.getItem("azul_storefront_v4:" + key + ":detail") || "null");
-        freshDetail = detail && detail.productId === product && Date.now() - detail.time <= 120000 && detail.data;
+        freshDetail = detail && detail.productId === product && Date.now() - detail.time <= 15000 && detail.data;
       } catch (e) {}
       if (product && !freshDetail && typeof AbortSignal.timeout === "function") {
         var args = new URLSearchParams(org ? { org: org } : { loja: slug.toLowerCase() });

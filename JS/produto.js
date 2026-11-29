@@ -3,6 +3,7 @@ var productItem = null;
 var productStoreProducts = [];
 var productQuantity = 1;
 var productSelectedVariation = "";
+var productSizeRefresh = 0;
 var productSelectedMediaIndex = 0;
 var productPageCart = [];
 
@@ -203,8 +204,10 @@ function getProductWhatsAppUrl() {
 }
 
 function updateProductWhatsAppLink() {
-  var link = document.getElementById("productWhatsAppLink");
-  if (link) link.href = getProductWhatsAppUrl();
+  var links = document.querySelectorAll("#productWhatsAppLink, #productWhatsAppHelp");
+  if (!links.length) return;
+  var url = getProductWhatsAppUrl();
+  links.forEach(function(link) { link.href = url; });
 }
 
 function trackProductWhatsAppClick() {
@@ -214,6 +217,26 @@ function trackProductWhatsAppClick() {
     content_ids: [String(productItem.id)],
     entry_point: "product"
   }, null, true);
+}
+
+function orderProductOnWhatsApp(event) {
+  if (Number(productItem.stock_shop) > 0 && !validateProductChoiceForCart()) {
+    event.preventDefault();
+    return;
+  }
+  trackProductWhatsAppClick();
+}
+
+function focusProductSizes() {
+  var picker = document.getElementById("tamanhos");
+  if (!picker) return;
+  picker.scrollIntoView({ block: "start" });
+  var choice = picker.querySelector("input:checked") || picker.querySelector("input");
+  if (choice) choice.focus({ preventScroll: true });
+}
+
+function getProductSizeButtonText() {
+  return productSelectedVariation ? "Tamanho: " + productSelectedVariation : "Escolher tamanho";
 }
 
 function openSimilarProduct(productId) {
@@ -347,8 +370,8 @@ function renderProductDetail() {
   if (productSelectedMediaIndex >= mediaRows.length) productSelectedMediaIndex = 0;
   var currentMedia = mediaRows[productSelectedMediaIndex] || null;
 
-  if (!productSelectedVariation && variations.length === 1) {
-    productSelectedVariation = variations[0];
+  if (!variations.includes(productSelectedVariation)) {
+    productSelectedVariation = variations.length === 1 ? variations[0] : "";
   }
   var whatsappUrl = getProductWhatsAppUrl();
   document.body.classList.toggle("has-product-whatsapp", !!whatsappUrl);
@@ -379,10 +402,17 @@ function renderProductDetail() {
         '<h1 class="product-title">' + name + '</h1>' +
         renderProductPriceBlock(productItem) +
         (whatsappUrl ? '<p class="product-cash-on-delivery">Pagamento na entrega</p>' : '') +
-        (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset"><legend>Tamanho / opção</legend>' +
-          '<div class="product-variation-list">' + variationOptions + '</div></fieldset>' : '') +
-        (whatsappUrl ? '<div class="product-whatsapp-dock"><a class="product-whatsapp-button" id="productWhatsAppLink" href="' +
-            productEscape(whatsappUrl) + '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">' +
+        (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset" aria-describedby="productSizeError">' +
+          '<legend>Escolher tamanho / opção</legend><div class="product-variation-list">' + variationOptions + '</div>' +
+          '<p class="product-size-error" id="productSizeError" role="alert"></p>' +
+          (whatsappUrl && !isOut ? '<a class="product-size-help" id="productWhatsAppHelp" href="' + productEscape(whatsappUrl) +
+            '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">Perguntar pelo WhatsApp</a>' : '') +
+          '</fieldset>' : '') +
+        (whatsappUrl ? '<div class="product-whatsapp-dock' + (variationOptions ? ' has-sizes' : '') + '">' +
+          (variationOptions ? '<button type="button" class="product-size-shortcut" id="productSizeShortcut" aria-controls="tamanhos" onclick="focusProductSizes()">' +
+            productEscape(getProductSizeButtonText()) + '</button>' : '') +
+          '<a class="product-whatsapp-button" id="productWhatsAppLink" href="' + productEscape(whatsappUrl) +
+            '" target="_blank" rel="noopener noreferrer" onclick="orderProductOnWhatsApp(event)">' +
             (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</a></div>' : '') +
         '<p class="product-description">' + description + '</p>' +
         '<div class="product-meta-line">' +
@@ -394,11 +424,11 @@ function renderProductDetail() {
             '<legend>Quantidade</legend>' +
             '<div class="product-quantity">' +
               '<button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade">-</button>' +
-              '<strong id="productQuantity">1</strong>' +
+              '<strong id="productQuantity">' + productQuantity + '</strong>' +
               '<button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade">+</button>' +
             '</div>' +
           '</fieldset>' +
-          '<div class="product-order-summary"><span>Total do pedido</span><strong id="productOrderTotal">' + productMoney(price) + '</strong></div>' +
+          '<div class="product-order-summary"><span>Total do pedido</span><strong id="productOrderTotal">' + productMoney(productQuantity * price) + '</strong></div>' +
           '<button type="button" class="product-cart-add-button" id="productCartAddButton" onclick="addProductToPageCart()"' + (isOut ? ' disabled' : '') + '>' +
             '<span aria-hidden="true">+</span>' +
             '<strong>' + (isOut ? 'Produto esgotado' : 'Adicionar ao carrinho') + '</strong>' +
@@ -416,6 +446,10 @@ function renderProductDetail() {
 
 function selectProductVariation(label) {
   productSelectedVariation = label || "";
+  var sizeButton = document.getElementById("productSizeShortcut");
+  if (sizeButton) sizeButton.textContent = getProductSizeButtonText();
+  var sizeError = document.getElementById("productSizeError");
+  if (sizeError) sizeError.textContent = "";
   updateProductWhatsAppLink();
   setProductFormError("");
 }
@@ -450,9 +484,9 @@ function validateProductChoiceForCart() {
   if (!productItem) return false;
   var variations = storefrontVariations(productItem);
   if (variations.length && !productSelectedVariation) {
-    setProductFormError("Escolha primeiro o tamanho ou a opção.");
-    var firstVariation = document.querySelector('input[name="product-variation"]');
-    if (firstVariation) firstVariation.focus();
+    var sizeError = document.getElementById("productSizeError");
+    if (sizeError) sizeError.textContent = "Escolha um tamanho para continuar.";
+    focusProductSizes();
     return false;
   }
   return true;
@@ -729,15 +763,32 @@ async function loadProductPage() {
     applyProductBranding(productStore);
     renderProductDetail();
     storefrontMeta.activate(productStore, productItem);
-    var sizes = document.getElementById("tamanhos");
-    if (sizes && window.location.hash === "#tamanhos") {
-      sizes.scrollIntoView({ block: "start" });
-      sizes.querySelector('input[name="product-variation"]').focus({ preventScroll: true });
-    }
+    if (window.location.hash === "#tamanhos") focusProductSizes();
   } catch (e) {
     if (container) container.innerHTML = '<div class="product-error">' + productEscape(e.message || "Erro ao carregar produto.") + '</div>';
   }
 }
+
+window.addEventListener("storage", async function(event) {
+  if (event.key !== "azul_online_store_updated" || !productStore || !productItem) return;
+  try {
+    var update = JSON.parse(event.newValue || "{}");
+    if (update.product_id !== productItem.id || update.organization_id !== productStore.organization_id) return;
+    var request = ++productSizeRefresh;
+    var org = productParam("org");
+    var slug = productParam("loja");
+    var productId = productItem.id;
+    var data = await fetchStorefront(org, slug, productId);
+    if (!data.ok || request !== productSizeRefresh) return;
+    var next = data.products.find(function(item) { return item.id === productId; });
+    if (!next) return;
+    writeStorefrontCache(org, slug, productId, data);
+    if (JSON.stringify(storefrontVariations(next)) === JSON.stringify(storefrontVariations(productItem))) return;
+    productItem.variation = next.variation;
+    productItem.variations = next.variations;
+    renderProductDetail();
+  } catch (error) {}
+});
 
 document.addEventListener("DOMContentLoaded", function() {
   var backButton = document.getElementById("productBackButton");
