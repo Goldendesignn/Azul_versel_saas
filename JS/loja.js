@@ -451,7 +451,8 @@ function renderShopProductMedia(product, name, index) {
     return '<div class="shop-product-image" style="aspect-ratio:1/1"><video src="' + shopEscape(url) + '" muted playsinline loop preload="none"></video></div>';
   }
   if (url) {
-    return '<div class="shop-product-image" style="aspect-ratio:1/1"><img src="' + shopEscape(storefrontImageSize(url, "card")) + '" alt="' + name + '" ' +
+    return '<div class="shop-product-image" style="aspect-ratio:1/1"><img ' + (eager ? 'src="' : 'data-storefront-src="') +
+      shopEscape(storefrontImageSize(url, "card")) + '" alt="' + name + '" ' +
       (eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" fetchpriority="low"') + ' decoding="async"></div>';
   }
   return '<div class="shop-product-image" style="aspect-ratio:1/1">' + shopEscape(String(product.name || "A").charAt(0).toUpperCase()) + '</div>';
@@ -623,7 +624,8 @@ async function loadShop(useCache) {
   }
 
   try {
-    var data = await fetchShopCatalogue(query, category, null, controller.signal);
+    var data = useCache && !query && !category ? await window.azulStorefrontStart : null;
+    if (!data) data = await fetchShopCatalogue(query, category, null, controller.signal);
     if (request !== shopCatalogueRequest || filter !== shopFilterKey()) return;
     if (!data.ok) {
       clearStorefrontCache(org, slug);
@@ -747,6 +749,7 @@ function renderShopProducts(append, startIndex) {
     container.innerHTML = html;
   }
 
+  storefrontObserveImages(container);
   if (shopUsesPagination ? !!shopNextPage : list.length > visibleCount) {
     container.insertAdjacentHTML("beforeend",
       '<button type="button" class="shop-load-more-btn" data-shop-more onclick="loadMoreShopProducts()">Carregar mais produtos</button>');

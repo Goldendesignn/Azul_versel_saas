@@ -1,0 +1,50 @@
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = require("../JS/supabase.js");
+
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+module.exports = async function storefrontData(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).end();
+  }
+
+  const query = new URL(req.url, "http://localhost").searchParams;
+  const org = query.get("org");
+  const slug = query.get("loja");
+  const product = query.get("produto");
+  const limit = query.get("limit");
+  if (query.size !== 2 || (org === null) === (slug === null)
+    || (org !== null && !uuid.test(org))
+    || (slug !== null && !/^[a-z0-9_-]{1,100}$/.test(slug))
+    || (product === null ? !["2", "4"].includes(limit) : !uuid.test(product))) {
+    return res.status(400).end();
+  }
+
+  const args = { p_org_id: org, p_slug: slug };
+  if (product) args.p_product_id = product;
+  else args.p_limit = Number(limit);
+
+  const rpc = product ? "get_storefront_page" : "get_storefront_catalogue";
+  let data;
+  try {
+    const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + rpc, {
+      method: "POST",
+      headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return res.status(502).end();
+    data = await response.json();
+    if (typeof data?.ok !== "boolean") return res.status(502).end();
+  } catch (error) {
+    return res.status(502).end();
+  }
+
+  if (data.ok) {
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    res.setHeader("Vercel-CDN-Cache-Control", "public, max-age=15");
+  }
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  return res.status(200).end(JSON.stringify(data));
+};

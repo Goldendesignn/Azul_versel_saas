@@ -52,6 +52,34 @@ function storefrontImageSize(url, size) {
   return url.indexOf("/api/storefront-image?") === 0 ? url + "&size=" + size : url;
 }
 
+var storefrontImageObserver;
+
+function storefrontObserveImages(container) {
+  function loadImage(img) {
+    var src = img.dataset.storefrontSrc;
+    if (!src) return;
+    img.src = src;
+    delete img.dataset.storefrontSrc;
+  }
+
+  var images = container.querySelectorAll("img[data-storefront-src]");
+  if (!("IntersectionObserver" in window)) {
+    images.forEach(loadImage);
+    return;
+  }
+  if (!storefrontImageObserver) {
+    storefrontImageObserver = new IntersectionObserver(function(entries, observer) {
+      entries.forEach(function(entry) {
+        if (!entry.isIntersecting) return;
+        observer.unobserve(entry.target);
+        if (entry.target.isConnected) loadImage(entry.target);
+      });
+    }, { rootMargin: "160px 0px" });
+  }
+  storefrontImageObserver.disconnect();
+  images.forEach(function(img) { storefrontImageObserver.observe(img); });
+}
+
 async function fetchStorefront(org, slug, productId, signal) {
   var args = { p_org_id: org || null, p_slug: org ? null : (slug || null) };
   var fallbackKey = "azul_storefront_legacy_until";

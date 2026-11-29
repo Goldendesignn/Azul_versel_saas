@@ -239,7 +239,7 @@ function renderSimilarProductMedia(item, name) {
     return '<div class="shop-product-image"><video src="' + productEscape(media.url) + '" muted playsinline loop preload="none"></video></div>';
   }
   if (media && media.url) {
-    return '<div class="shop-product-image"><img src="' + productEscape(storefrontImageSize(media.url, "card")) + '" alt="' + name + '" loading="lazy" fetchpriority="low" decoding="async"></div>';
+    return '<div class="shop-product-image"><img data-storefront-src="' + productEscape(storefrontImageSize(media.url, "card")) + '" alt="' + name + '" loading="lazy" fetchpriority="low" decoding="async"></div>';
   }
   return '<div class="shop-product-image">' + productEscape(String(item.name || "A").charAt(0).toUpperCase()) + '</div>';
 }
@@ -373,6 +373,7 @@ function renderProductDetail() {
       '</div>' +
     '</div>' +
     renderSimilarProducts();
+  storefrontObserveImages(container);
   renderProductCartSummary();
 }
 
@@ -677,7 +678,7 @@ async function loadProductPage() {
   try {
     var data = readStorefrontCache(org, slug, productId);
     if (!data) {
-      data = await fetchStorefront(org, slug, productId);
+      data = await window.azulStorefrontStart || await fetchStorefront(org, slug, productId);
       if (data.ok) writeStorefrontCache(org, slug, productId, data);
     }
     if (!data.ok) throw new Error(data.message || "Loja indisponível.");

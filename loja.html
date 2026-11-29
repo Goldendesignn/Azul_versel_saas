@@ -24,6 +24,14 @@
       var slug = param("loja");
       var key = org ? "org:" + org : (slug ? "slug:" + slug.toLowerCase() : "");
       if (!key) return;
+      var args = new URLSearchParams(org ? { org: org } : { loja: slug.toLowerCase() });
+      var connection = navigator.connection;
+      args.set("limit", connection && (connection.saveData || /^(slow-2g|2g|3g)$/.test(connection.effectiveType)) ? 2 : 4);
+      if (typeof AbortSignal.timeout === "function") {
+        window.azulStorefrontStart = fetch("/api/storefront-data?" + args, { signal: AbortSignal.timeout(3500) })
+          .then(function(response) { return response.ok ? response.json() : null; })
+          .catch(function() { return null; });
+      }
       try {
         var cached = JSON.parse(localStorage.getItem("azul_shop_theme_" + key) || "{}");
         if (!cached || !validColor(cached.theme_color)) return;
