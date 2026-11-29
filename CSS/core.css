@@ -2626,6 +2626,31 @@ html[data-theme="dark"] .quick-start-grid strong {
   resize: vertical;
 }
 
+#online-editor-sizes {
+  min-height: 76px;
+}
+
+.online-editor-size-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+
+.online-editor-feedback {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.online-editor-feedback.is-error {
+  color: var(--red);
+}
+
+#online-editor-save-status:not(:empty) {
+  flex: 1 0 100%;
+}
+
 .online-editor-toggle {
   min-height: 62px;
   margin: 0;
@@ -2773,6 +2798,7 @@ html[data-theme="dark"] .quick-start-grid strong {
   position: sticky;
   bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   border-top: 1px solid var(--border);

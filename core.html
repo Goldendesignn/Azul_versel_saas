@@ -1864,9 +1864,14 @@
           <div class="form-group online-editor-wide">
             <label class="form-label" for="online-editor-sizes">Tamanhos / opções</label>
             <textarea class="form-input" id="online-editor-sizes" rows="3" maxlength="4000"
-              placeholder="38&#10;40&#10;42" aria-describedby="online-editor-sizes-help"></textarea>
-            <small id="online-editor-sizes-help">Um tamanho por linha. As opções também são usadas nas vendas do stock.</small>
-            <button type="button" class="filter-btn ghost" id="online-editor-save-sizes" onclick="saveOnlineProductSizes()">Guardar tamanhos</button>
+              placeholder="Escreva aqui os tamanhos disponíveis"
+              aria-describedby="online-editor-sizes-help online-editor-sizes-status"
+              oninput="setOnlineProductSizesStatus('')"></textarea>
+            <small id="online-editor-sizes-help">Separe por vírgulas ou escreva um tamanho por linha. Exemplo: 38, 40, 42.</small>
+            <div class="online-editor-size-actions">
+              <button type="button" class="filter-btn ghost" id="online-editor-save-sizes" onclick="saveOnlineProductSizes()">Guardar tamanhos</button>
+              <span class="online-editor-feedback" id="online-editor-sizes-status" role="status"></span>
+            </div>
           </div>
           <label class="online-store-toggle compact online-editor-toggle">
             <input type="checkbox" id="online-editor-featured">
@@ -1931,6 +1936,7 @@
         <div class="online-editor-actions">
           <button type="button" class="filter-btn ghost" onclick="closeOnlineProductEditor()">Cancelar</button>
           <button type="button" class="form-submit" id="online-editor-save" onclick="saveOnlineProductEditor()">Guardar produto</button>
+          <span class="online-editor-feedback" id="online-editor-save-status" role="status"></span>
         </div>
       </div>
     </div>

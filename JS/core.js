@@ -9188,27 +9188,48 @@ function getOnlineProductSizes(product) {
   return sizes.length ? sizes : parseVariationList(product.variation);
 }
 
-async function saveOnlineProductSizes() {
+function setOnlineProductSizesStatus(message, error) {
+  var status = document.getElementById("online-editor-sizes-status");
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle("is-error", !!error);
+}
+
+async function saveOnlineProductSizes(fromProductSave) {
   var editor = onlineProductEditorState;
   var organizationId = getAzulOrganizationId();
   var product = getOnlineProductBase(editor.productId);
   var field = document.getElementById("online-editor-sizes");
   var button = document.getElementById("online-editor-save-sizes");
-  if (!organizationId || !product || !field || !button || button.disabled) return;
+  if (!organizationId || !product || !field || !button || button.disabled) return false;
 
+  var previous = getOnlineProductSizes(product);
+  if (field.value.trim() === previous.join("\n")) {
+    if (!fromProductSave) {
+      setOnlineProductSizesStatus(previous.length ? "Os tamanhos já estão guardados." : "Escreva os tamanhos que pretende guardar.");
+    }
+    return true;
+  }
   var seen = new Set();
-  var sizes = parseVariationList(field.value.split(/\r?\n/)).filter(function(size) {
+  var lines = field.value.split(/\r?\n/).flatMap(function(line) {
+    var value = line.trim();
+    return previous.includes(value) ? [value] : value.split(",");
+  });
+  var sizes = parseVariationList(lines).filter(function(size) {
     var key = size.toLowerCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
   if (sizes.some(function(size) { return size.length > 200; })) {
-    toast("Cada tamanho ou opção pode ter até 200 caracteres.", "error");
-    return;
+    setOnlineProductSizesStatus("Cada tamanho ou opção pode ter até 200 caracteres.", true);
+    field.focus();
+    return false;
   }
 
   button.disabled = true;
+  field.readOnly = true;
+  setOnlineProductSizesStatus("A guardar tamanhos…");
   try {
     var result = await supabaseClient
       .from("products")
@@ -9218,20 +9239,29 @@ async function saveOnlineProductSizes() {
       .select("variation,variations")
       .single();
     if (result.error) throw result.error;
-    if (String(getAzulOrganizationId()) !== String(organizationId)) return;
+    if (String(getAzulOrganizationId()) !== String(organizationId)) return false;
     product.variation = result.data.variation;
     product.variations = result.data.variations;
-    if (editor === onlineProductEditorState) field.value = getOnlineProductSizes(product).join("\n");
+    if (editor === onlineProductEditorState) {
+      field.value = getOnlineProductSizes(product).join("\n");
+      setOnlineProductSizesStatus(sizes.length ? "Tamanhos guardados." : "Tamanhos removidos.");
+    }
     try {
       localStorage.setItem("azul_online_store_updated", JSON.stringify({
         organization_id: organizationId, slug: (onlineStoreSettings || {}).slug || "", at: Date.now()
       }));
     } catch (error) {}
-    toast("Tamanhos guardados.", "success");
+    return editor === onlineProductEditorState;
   } catch (error) {
-    toast("Não foi possível guardar os tamanhos: " + (error.message || error), "error");
+    if (editor === onlineProductEditorState) {
+      setOnlineProductSizesStatus("Não foi possível guardar os tamanhos: " + (error.message || error), true);
+    }
+    return false;
   } finally {
-    button.disabled = false;
+    if (editor === onlineProductEditorState) {
+      field.readOnly = false;
+      button.disabled = false;
+    }
   }
 }
 
@@ -9269,7 +9299,13 @@ function openOnlineProductEditor(productId) {
   if (price) price.value = details.online_price != null ? details.online_price : "";
   if (category) category.value = details.online_category || "";
   var sizes = document.getElementById("online-editor-sizes");
-  if (sizes) sizes.value = getOnlineProductSizes(product).join("\n");
+  if (sizes) {
+    sizes.value = getOnlineProductSizes(product).join("\n");
+    sizes.readOnly = false;
+  }
+  document.getElementById("online-editor-save-sizes").disabled = false;
+  setOnlineProductSizesStatus("");
+  document.getElementById("online-editor-save-status").textContent = "";
   if (description) description.value = display.description || "";
   if (featured) featured.checked = !!details.featured;
   if (promoActive) promoActive.checked = !!details.promo_active;
@@ -9455,17 +9491,30 @@ async function addOnlineProductMediaFiles(input) {
 }
 
 async function saveOnlineProductEditor() {
+  var editor = onlineProductEditorState;
   var organizationId = getAzulOrganizationId();
   var productId = String(onlineProductEditorState.productId || "");
   if (!organizationId || !productId) return;
 
   var btn = document.getElementById("online-editor-save");
+  var sizesButton = document.getElementById("online-editor-save-sizes");
+  var sizesField = document.getElementById("online-editor-sizes");
+  var status = document.getElementById("online-editor-save-status");
+  if ((btn && btn.disabled) || (sizesButton && sizesButton.disabled)) return;
+  status.textContent = "";
+  status.classList.add("is-error");
   if (btn) {
     btn.disabled = true;
     btn.textContent = "A guardar...";
   }
 
   try {
+    if (!(await saveOnlineProductSizes(true))) {
+      status.textContent = "Verifique a mensagem no campo dos tamanhos.";
+      return;
+    }
+    sizesButton.disabled = true;
+    sizesField.readOnly = true;
     var name = String((document.getElementById("online-editor-name") || {}).value || "").trim();
     var priceValue = String((document.getElementById("online-editor-price") || {}).value || "").trim();
     var category = String((document.getElementById("online-editor-category") || {}).value || "").trim();
@@ -9480,15 +9529,15 @@ async function saveOnlineProductEditor() {
     var promoPrice = promoPriceValue ? Number(promoPriceValue) : 0;
 
     if (promoActive && (!promoPrice || promoPrice <= 0)) {
-      toast("Informe o preco promocional.", "error");
+      status.textContent = "Informe o preço promocional.";
       return;
     }
     if (promoActive && normalPrice > 0 && promoPrice >= normalPrice) {
-      toast("O preco promocional deve ser menor que o preco normal.", "error");
+      status.textContent = "O preço promocional deve ser menor que o preço normal.";
       return;
     }
     if (promoStart && promoEnd && promoStart > promoEnd) {
-      toast("A data final da promocao deve ser depois da data inicial.", "error");
+      status.textContent = "A data final da promoção deve ser depois da data inicial.";
       return;
     }
 
@@ -9553,8 +9602,12 @@ async function saveOnlineProductEditor() {
     toast("Produto online guardado.", "success");
   } catch (e) {
     console.error("Erro produto online:", e);
-    toast(getOnlineStoreSetupErrorMessage(e) || ("Erro ao guardar produto online: " + (e.message || e)), "error");
+    status.textContent = getOnlineStoreSetupErrorMessage(e) || ("Erro ao guardar produto online: " + (e.message || e));
   } finally {
+    if (editor === onlineProductEditorState) {
+      sizesButton.disabled = false;
+      sizesField.readOnly = false;
+    }
     if (btn) {
       btn.disabled = false;
       btn.textContent = "Guardar produto";
