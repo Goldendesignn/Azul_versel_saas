@@ -235,10 +235,6 @@ function focusProductSizes() {
   if (choice) choice.focus({ preventScroll: true });
 }
 
-function getProductSizeButtonText() {
-  return productSelectedVariation ? "Tamanho: " + productSelectedVariation : "Escolher tamanho";
-}
-
 function openSimilarProduct(productId) {
   window.location.href = productPageUrl(productId);
 }
@@ -393,27 +389,27 @@ function renderProductDetail() {
 
   container.innerHTML =
     '<div class="product-layout">' +
-      '<div class="product-media">' +
-        '<div class="product-main-image">' + image + '</div>' +
-        thumbs +
-      '</div>' +
-      '<div class="product-info-panel">' +
+      '<div class="product-summary">' +
         '<span class="product-category">' + category + '</span>' +
         '<h1 class="product-title">' + name + '</h1>' +
         renderProductPriceBlock(productItem) +
         (whatsappUrl ? '<p class="product-cash-on-delivery">Pagamento na entrega</p>' : '') +
         (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset" aria-describedby="productSizeError">' +
-          '<legend>Escolher tamanho / opção</legend><div class="product-variation-list">' + variationOptions + '</div>' +
+          '<legend>Tamanhos / opções</legend><div class="product-variation-list">' + variationOptions + '</div>' +
           '<p class="product-size-error" id="productSizeError" role="alert"></p>' +
           (whatsappUrl && !isOut ? '<a class="product-size-help" id="productWhatsAppHelp" href="' + productEscape(whatsappUrl) +
             '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">Perguntar pelo WhatsApp</a>' : '') +
-          '</fieldset>' : '') +
-        (whatsappUrl ? '<div class="product-whatsapp-dock' + (variationOptions ? ' has-sizes' : '') + '">' +
-          (variationOptions ? '<button type="button" class="product-size-shortcut" id="productSizeShortcut" aria-controls="tamanhos" onclick="focusProductSizes()">' +
-            productEscape(getProductSizeButtonText()) + '</button>' : '') +
+          '</fieldset>' : '<p id="tamanhos" class="product-size-status"><strong>Tamanhos</strong> · Consulte a loja.</p>') +
+        (whatsappUrl ? '<div class="product-whatsapp-dock">' +
           '<a class="product-whatsapp-button" id="productWhatsAppLink" href="' + productEscape(whatsappUrl) +
             '" target="_blank" rel="noopener noreferrer" onclick="orderProductOnWhatsApp(event)">' +
             (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</a></div>' : '') +
+      '</div>' +
+      '<div class="product-media">' +
+        '<div class="product-main-image">' + image + '</div>' +
+        thumbs +
+      '</div>' +
+      '<div class="product-info-panel">' +
         '<p class="product-description">' + description + '</p>' +
         '<div class="product-meta-line">' +
           (productItem.code ? '<span>Codigo: ' + productEscape(productItem.code) + '</span>' : '') +
@@ -446,8 +442,6 @@ function renderProductDetail() {
 
 function selectProductVariation(label) {
   productSelectedVariation = label || "";
-  var sizeButton = document.getElementById("productSizeShortcut");
-  if (sizeButton) sizeButton.textContent = getProductSizeButtonText();
   var sizeError = document.getElementById("productSizeError");
   if (sizeError) sizeError.textContent = "";
   updateProductWhatsAppLink();
