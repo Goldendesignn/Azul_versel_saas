@@ -181,6 +181,41 @@ function productPageUrl(productId) {
   return url.toString();
 }
 
+function getProductWhatsAppUrl() {
+  if (!productItem || !productStore) return "";
+  var phone = String(productStore.whatsapp_phone || "").replace(/\D/g, "").replace(/^00/, "");
+  if (!/^[1-9][0-9]{7,14}$/.test(phone)) return "";
+
+  var name = productItem.name || "Produto";
+  var reference = productItem.code ? " (ref. " + productItem.code + ")" : "";
+  var outOfStock = Number(productItem.stock_shop) <= 0;
+  var message = ["Olá! Tenho interesse em " + name + reference + "."];
+  if (productSelectedVariation) message.push("Tamanho/opção: " + productSelectedVariation + ".");
+  if (productQuantity > 1 && !outOfStock) message.push("Quantidade: " + productQuantity + ".");
+  if (outOfStock) message.push("Podem avisar quando voltar a estar disponível?");
+  else if (!productSelectedVariation && storefrontVariations(productItem).length) {
+    message.push("Podem confirmar os tamanhos/opções disponíveis e o valor da entrega para o meu bairro?");
+  } else {
+    message.push("Podem confirmar a disponibilidade e o valor da entrega para o meu bairro?");
+  }
+  message.push(productPageUrl(productItem.id));
+  return "https://wa.me/" + phone + "?text=" + encodeURIComponent(message.join("\n"));
+}
+
+function updateProductWhatsAppLink() {
+  var link = document.getElementById("productWhatsAppLink");
+  if (link) link.href = getProductWhatsAppUrl();
+}
+
+function trackProductWhatsAppClick() {
+  if (!productItem) return;
+  storefrontMeta.track("WhatsAppClick", {
+    content_type: "product",
+    content_ids: [String(productItem.id)],
+    entry_point: "product"
+  }, null, true);
+}
+
 function openSimilarProduct(productId) {
   window.location.href = productPageUrl(productId);
 }
@@ -316,6 +351,8 @@ function renderProductDetail() {
   if (!productSelectedVariation && variations.length === 1) {
     productSelectedVariation = variations[0];
   }
+  var whatsappUrl = getProductWhatsAppUrl();
+  document.body.classList.toggle("has-product-whatsapp", !!whatsappUrl);
 
   var image = renderProductMediaElement(currentMedia, productItem.name || "Produto", false);
   var thumbs = mediaRows.length > 1
@@ -340,11 +377,11 @@ function renderProductDetail() {
         '<span class="product-category">' + category + '</span>' +
         '<h1 class="product-title">' + name + '</h1>' +
         renderProductPriceBlock(productItem) +
+        (whatsappUrl ? '<p class="product-cash-on-delivery">Pagamento na entrega</p>' +
+          '<div class="product-whatsapp-dock"><a class="product-whatsapp-button" id="productWhatsAppLink" href="' +
+            productEscape(whatsappUrl) + '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">' +
+            (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</a></div>' : '') +
         '<p class="product-description">' + description + '</p>' +
-        '<div class="product-trust-strip">' +
-          '<span><b>W</b> Pedido directo no WhatsApp</span>' +
-          '<span><b>&#10003;</b> Confirmacao rapida da loja</span>' +
-        '</div>' +
         '<div class="product-meta-line">' +
           (productItem.code ? '<span>Codigo: ' + productEscape(productItem.code) + '</span>' : '') +
           '<span class="' + stockStatus.className + '">' + productEscape(stockStatus.label) + ': ' + productEscape(stockStatus.text) + '</span>' +
@@ -368,7 +405,7 @@ function renderProductDetail() {
           '</button>' +
           '<div class="product-cart-summary" id="productCartSummary" aria-live="polite"></div>' +
           '<div class="product-form-error" id="productFormError" role="alert"></div>' +
-          '<button type="button" class="product-whatsapp-button" onclick="goToProductCheckout()">Continuar para o pedido</button>' +
+          '<button type="button" class="product-checkout-button" onclick="goToProductCheckout()">Continuar para o pedido</button>' +
         '</div>' +
       '</div>' +
     '</div>' +
@@ -384,6 +421,7 @@ function selectProductVariation(label, button) {
     item.classList.toggle("is-active", active);
     item.setAttribute("aria-pressed", active ? "true" : "false");
   });
+  updateProductWhatsAppLink();
   setProductFormError("");
 }
 
@@ -399,6 +437,7 @@ function changeProductQuantity(delta) {
   var total = document.getElementById("productOrderTotal");
   if (qty) qty.textContent = String(productQuantity);
   if (total) total.textContent = productMoney(productQuantity * (Number(productItem.sale_price) || 0));
+  updateProductWhatsAppLink();
 }
 
 function getCurrentProductCartItem() {

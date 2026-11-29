@@ -9824,6 +9824,19 @@ async function copyOnlineStoreLink() {
   }
 }
 
+async function copyOnlineWhatsAppReply(id) {
+  var text = document.getElementById(id);
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text.value);
+    toast("Texto copiado.", "success");
+  } catch (error) {
+    text.focus();
+    text.select();
+    toast("Selecione Copiar para guardar este texto.", "error");
+  }
+}
+
 function openOnlineStoreLink() {
   if (!onlineStoreLink) {
     toast("Ativa e guarda a loja primeiro.", "error");
@@ -10062,6 +10075,7 @@ async function loadOnlineOrders() {
   try {
     var organizationId = getAzulOrganizationId();
     if (!organizationId) return;
+    loadOnlineWhatsAppStats(organizationId);
 
     var result = await supabaseClient
       .from("online_orders")
@@ -10081,6 +10095,20 @@ async function loadOnlineOrders() {
       list.innerHTML = '<div class="empty">Erro ao carregar encomendas. Executa SQL/online_store.sql no Supabase.</div>';
     }
   }
+}
+
+async function loadOnlineWhatsAppStats(organizationId) {
+  var section = document.getElementById("online-whatsapp-stats");
+  if (!section) return;
+  section.hidden = true;
+  try {
+    var result = await supabaseClient.rpc("get_online_whatsapp_stats", { p_org_id: organizationId });
+    if (result.error || !result.data || String(getAzulOrganizationId()) !== String(organizationId)) return;
+    document.getElementById("online-whatsapp-clicks").textContent = result.data.clicks;
+    document.getElementById("online-whatsapp-confirmed").textContent = result.data.confirmed;
+    document.getElementById("online-whatsapp-paid").textContent = result.data.paid;
+    section.hidden = false;
+  } catch (error) {}
 }
 
 function renderOnlineOrderPayment(order) {

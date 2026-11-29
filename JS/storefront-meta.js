@@ -46,7 +46,8 @@ var storefrontMeta = (function() {
 
   function track(name, data, id, custom) {
     if (!allowed || !pixelId) return false;
-    var mirrored = !custom && ["PageView", "ViewContent", "AddToCart"].includes(name);
+    var directWhatsApp = custom && name === "WhatsAppClick" && data && data.entry_point === "product";
+    var mirrored = directWhatsApp || (!custom && ["PageView", "ViewContent", "AddToCart"].includes(name));
     var visit = mirrored ? sessionId() : null;
     var eventId = id || (visit ? crypto.randomUUID() : null);
     try {

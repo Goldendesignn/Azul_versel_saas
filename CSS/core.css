@@ -2811,6 +2811,14 @@ html[data-theme="dark"] .quick-start-grid strong {
   font-size: 22px;
 }
 
+.online-whatsapp-replies {
+  margin: 0 0 14px;
+}
+
+.online-whatsapp-replies .form-group + .form-group {
+  margin-top: 12px;
+}
+
 .online-orders-list {
   display: grid;
   gap: 10px;

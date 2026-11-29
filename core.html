@@ -1696,6 +1696,16 @@
                     <li><strong>Guarde no Azul.</strong> Cole o número no campo <strong>ID do Pixel ou conjunto de dados Meta</strong> e o token em <strong>Token da API de Conversões</strong>. Clique em <strong>Guardar ligação Meta</strong>. Guarde o token apenas no campo protegido do Azul.</li>
                   </ol>
                 </details>
+                <details class="online-meta-guide">
+                  <summary class="filter-btn ghost">Anúncio para WhatsApp</summary>
+                  <p>No Gestor de Anúncios, escolha <strong>Apps de mensagens → WhatsApp</strong> e selecione o número da loja.</p>
+                  <div class="form-group">
+                    <label class="form-label" for="online-wa-ad-copy">Texto para o anúncio</label>
+                    <textarea class="form-input" id="online-wa-ad-copy" rows="3" readonly>Gostou deste artigo? Envie-nos uma mensagem no WhatsApp para confirmar o seu tamanho e saber o valor da entrega no seu bairro. Pagamento na entrega.</textarea>
+                    <button type="button" class="filter-btn ghost" onclick="copyOnlineWhatsAppReply('online-wa-ad-copy')">Copiar texto</button>
+                  </div>
+                  <a href="https://business.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer">Abrir Gestor de Anúncios</a>
+                </details>
                 <p id="online-meta-status" class="online-store-status" role="status">A verificar a ligação Meta…</p>
                 <form id="online-meta-form" class="online-store-form" onsubmit="saveOnlineMetaConnection(event)" hidden>
                   <div class="form-group">
@@ -1782,6 +1792,36 @@
               <button type="button" class="filter-btn" onclick="loadOnlineOrders()">Atualizar</button>
             </div>
           </div>
+
+          <section id="online-whatsapp-stats" hidden aria-labelledby="online-whatsapp-stats-title">
+            <h3 id="online-whatsapp-stats-title" class="form-label">Últimos 7 dias · Hora de Angola</h3>
+            <div class="online-order-kpis">
+              <div><span>Cliques WhatsApp com consentimento</span><strong id="online-whatsapp-clicks">0</strong></div>
+              <div><span>Pedidos da loja confirmados</span><strong id="online-whatsapp-confirmed">0</strong></div>
+              <div><span>Pagamentos da loja recebidos</span><strong id="online-whatsapp-paid">0</strong></div>
+            </div>
+          </section>
+
+          <details class="online-meta-guide online-whatsapp-replies">
+            <summary class="filter-btn ghost">Respostas rápidas para WhatsApp</summary>
+            <p>Copie o texto e guarde o atalho no WhatsApp Business em <strong>Ferramentas → Respostas rápidas</strong>. Preencha os campos entre parênteses antes de enviar.</p>
+            <div class="form-group">
+              <label class="form-label" for="online-wa-size">/tamanho</label>
+              <textarea class="form-input" id="online-wa-size" rows="2" readonly>Olá! Que tamanho procura? Envie também a referência do artigo para confirmarmos a disponibilidade.</textarea>
+              <button type="button" class="filter-btn ghost" onclick="copyOnlineWhatsAppReply('online-wa-size')">Copiar /tamanho</button>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="online-wa-delivery">/entrega</label>
+              <textarea class="form-input" id="online-wa-delivery" rows="2" readonly>Olá! Qual é o seu bairro? Confirmamos o valor e o prazo da entrega. O pagamento é feito na entrega.</textarea>
+              <button type="button" class="filter-btn ghost" onclick="copyOnlineWhatsAppReply('online-wa-delivery')">Copiar /entrega</button>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="online-wa-confirm">/confirmar</label>
+              <textarea class="form-input" id="online-wa-confirm" rows="3" readonly>Vamos confirmar o pedido: (artigo e referência), tamanho (tamanho), quantidade (quantidade). Total com entrega: (valor) Kz, a pagar na entrega em (bairro), no período (data e hora). Está tudo certo?</textarea>
+              <button type="button" class="filter-btn ghost" onclick="copyOnlineWhatsAppReply('online-wa-confirm')">Copiar /confirmar</button>
+            </div>
+            <p>Registe a venda no Azul quando o cliente confirmar o pedido pelo chat.</p>
+          </details>
 
           <div class="online-order-kpis">
             <div><span>Pendentes</span><strong id="online-orders-pending">0</strong></div>
