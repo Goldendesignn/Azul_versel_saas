@@ -9180,6 +9180,61 @@ function onlineMediaTypeFromUrl(url) {
   return /\.(mp4|webm|mov|m4v)$/i.test(clean) || clean.indexOf("video/") >= 0 ? "video" : "image";
 }
 
+function getOnlineProductSizes(product) {
+  var variants = Array.isArray(product.variations) ? product.variations : [];
+  var sizes = parseVariationList(variants.map(function(entry) {
+    return entry && typeof entry === "object" ? entry.label || entry.name || entry.value || entry.size : entry;
+  }));
+  return sizes.length ? sizes : parseVariationList(product.variation);
+}
+
+async function saveOnlineProductSizes() {
+  var editor = onlineProductEditorState;
+  var organizationId = getAzulOrganizationId();
+  var product = getOnlineProductBase(editor.productId);
+  var field = document.getElementById("online-editor-sizes");
+  var button = document.getElementById("online-editor-save-sizes");
+  if (!organizationId || !product || !field || !button || button.disabled) return;
+
+  var seen = new Set();
+  var sizes = parseVariationList(field.value.split(/\r?\n/)).filter(function(size) {
+    var key = size.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (sizes.some(function(size) { return size.length > 200; })) {
+    toast("Cada tamanho ou opção pode ter até 200 caracteres.", "error");
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    var result = await supabaseClient
+      .from("products")
+      .update({ variation: sizes.join(" | "), variations: sizes })
+      .eq("organization_id", organizationId)
+      .eq("id", editor.productId)
+      .select("variation,variations")
+      .single();
+    if (result.error) throw result.error;
+    if (String(getAzulOrganizationId()) !== String(organizationId)) return;
+    product.variation = result.data.variation;
+    product.variations = result.data.variations;
+    if (editor === onlineProductEditorState) field.value = getOnlineProductSizes(product).join("\n");
+    try {
+      localStorage.setItem("azul_online_store_updated", JSON.stringify({
+        organization_id: organizationId, slug: (onlineStoreSettings || {}).slug || "", at: Date.now()
+      }));
+    } catch (error) {}
+    toast("Tamanhos guardados.", "success");
+  } catch (error) {
+    toast("Não foi possível guardar os tamanhos: " + (error.message || error), "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function openOnlineProductEditor(productId) {
   var product = getOnlineProductBase(productId);
   if (!product) {
@@ -9213,6 +9268,8 @@ function openOnlineProductEditor(productId) {
   if (name) name.value = details.public_name || "";
   if (price) price.value = details.online_price != null ? details.online_price : "";
   if (category) category.value = details.online_category || "";
+  var sizes = document.getElementById("online-editor-sizes");
+  if (sizes) sizes.value = getOnlineProductSizes(product).join("\n");
   if (description) description.value = display.description || "";
   if (featured) featured.checked = !!details.featured;
   if (promoActive) promoActive.checked = !!details.promo_active;

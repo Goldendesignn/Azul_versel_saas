@@ -307,8 +307,6 @@ function renderSimilarProducts() {
         var category = productEscape(item.category || "Produto");
         var stockStatus = getProductStockStatus(item);
         var isOut = stockStatus.className === "is-out";
-        var variation = productEscape(item.variation || "");
-        var meta = category + (variation ? " | " + variation : "");
         var image = renderSimilarProductMedia(item, name);
 
         return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '" tabindex="0" role="link" onclick="openSimilarProduct(\'' + id + '\')" onkeydown="if(event.target===this&&(event.key===\'Enter\'||event.key===\' \')){event.preventDefault();openSimilarProduct(\'' + id + '\')}">' +
@@ -319,9 +317,10 @@ function renderSimilarProducts() {
           '</div>' +
           '<div class="shop-product-info">' +
             '<strong title="' + name + '">' + name + '</strong>' +
-            '<small title="' + meta + '">' + meta + '</small>' +
+            '<small title="' + category + '">' + category + '</small>' +
             '<span class="shop-product-stock-text">' + productEscape(stockStatus.text) + '</span>' +
             renderProductCardPrice(item) +
+            (isOut ? '' : renderStorefrontCardVariations(storefrontVariations(item), productEscape)) +
           '</div>' +
           '<div class="shop-product-actions">' +
             '<button type="button" class="shop-view-btn" tabindex="-1">' + (isOut ? 'Ver produto esgotado' : 'Ver produto') + ' <span aria-hidden="true">&rarr;</span></button>' +
@@ -362,9 +361,11 @@ function renderProductDetail() {
         '</button>';
       }).join("") + '</div>'
     : "";
-  var variationButtons = variations.map(function(label) {
-    var active = label === productSelectedVariation;
-    return '<button type="button" class="product-variation-button' + (active ? ' is-active' : '') + '" data-variation="' + productEscape(label) + '" onclick="selectProductVariation(this.dataset.variation, this)" aria-pressed="' + (active ? 'true' : 'false') + '">' + productEscape(label) + '</button>';
+  var variationOptions = variations.map(function(label) {
+    var escapedLabel = productEscape(label);
+    return '<label class="product-variation-option"><input type="radio" name="product-variation" value="' + escapedLabel + '"' +
+      (label === productSelectedVariation ? ' checked' : '') + ' onchange="selectProductVariation(this.value)">' +
+      '<span>' + escapedLabel + '</span></label>';
   }).join("");
 
   container.innerHTML =
@@ -377,8 +378,10 @@ function renderProductDetail() {
         '<span class="product-category">' + category + '</span>' +
         '<h1 class="product-title">' + name + '</h1>' +
         renderProductPriceBlock(productItem) +
-        (whatsappUrl ? '<p class="product-cash-on-delivery">Pagamento na entrega</p>' +
-          '<div class="product-whatsapp-dock"><a class="product-whatsapp-button" id="productWhatsAppLink" href="' +
+        (whatsappUrl ? '<p class="product-cash-on-delivery">Pagamento na entrega</p>' : '') +
+        (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset"><legend>Tamanho / opção</legend>' +
+          '<div class="product-variation-list">' + variationOptions + '</div></fieldset>' : '') +
+        (whatsappUrl ? '<div class="product-whatsapp-dock"><a class="product-whatsapp-button" id="productWhatsAppLink" href="' +
             productEscape(whatsappUrl) + '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">' +
             (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</a></div>' : '') +
         '<p class="product-description">' + description + '</p>' +
@@ -387,9 +390,6 @@ function renderProductDetail() {
           '<span class="' + stockStatus.className + '">' + productEscape(stockStatus.label) + ': ' + productEscape(stockStatus.text) + '</span>' +
         '</div>' +
         '<div class="product-order-panel">' +
-          (variations.length
-            ? '<fieldset class="product-fieldset"><legend>Escolher tamanho ou variacao</legend><p class="product-field-hint">Toca numa opcao antes de pedir. Assim a loja recebe o pedido sem confusao.</p><div class="product-variation-list">' + variationButtons + '</div></fieldset>'
-            : '') +
           '<fieldset class="product-fieldset">' +
             '<legend>Quantidade</legend>' +
             '<div class="product-quantity">' +
@@ -414,13 +414,8 @@ function renderProductDetail() {
   renderProductCartSummary();
 }
 
-function selectProductVariation(label, button) {
+function selectProductVariation(label) {
   productSelectedVariation = label || "";
-  document.querySelectorAll(".product-variation-button").forEach(function(item) {
-    var active = item === button;
-    item.classList.toggle("is-active", active);
-    item.setAttribute("aria-pressed", active ? "true" : "false");
-  });
   updateProductWhatsAppLink();
   setProductFormError("");
 }
@@ -455,8 +450,8 @@ function validateProductChoiceForCart() {
   if (!productItem) return false;
   var variations = storefrontVariations(productItem);
   if (variations.length && !productSelectedVariation) {
-    setProductFormError("Escolha primeiro o tamanho ou a variacao.");
-    var firstVariation = document.querySelector(".product-variation-button");
+    setProductFormError("Escolha primeiro o tamanho ou a opção.");
+    var firstVariation = document.querySelector('input[name="product-variation"]');
     if (firstVariation) firstVariation.focus();
     return false;
   }
@@ -734,6 +729,11 @@ async function loadProductPage() {
     applyProductBranding(productStore);
     renderProductDetail();
     storefrontMeta.activate(productStore, productItem);
+    var sizes = document.getElementById("tamanhos");
+    if (sizes && window.location.hash === "#tamanhos") {
+      sizes.scrollIntoView({ block: "start" });
+      sizes.querySelector('input[name="product-variation"]').focus({ preventScroll: true });
+    }
   } catch (e) {
     if (container) container.innerHTML = '<div class="product-error">' + productEscape(e.message || "Erro ao carregar produto.") + '</div>';
   }

@@ -31,6 +31,14 @@ function storefrontVariations(product) {
   });
 }
 
+function renderStorefrontCardVariations(variations, escapeHtml) {
+  if (!variations.length) return "";
+  return '<div class="shop-product-variations">' +
+    '<span>Tamanhos / opções</span><ul>' +
+    variations.map(function(label) { return '<li>' + escapeHtml(label) + '</li>'; }).join("") +
+    '</ul></div>';
+}
+
 async function storefrontRpc(name, args, signal, keepalive) {
   var response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",
@@ -106,6 +114,11 @@ function readStorefrontCache(org, slug, productId) {
   try {
     var state = JSON.parse(sessionStorage.getItem(storefrontCacheKey(org, slug, !!productId)) || "null");
     if (!state || state.productId !== (productId || null) || Date.now() - state.time > 120000) return null;
+    var update = JSON.parse(localStorage.getItem("azul_online_store_updated") || "null");
+    if (update && update.at > state.time &&
+        (org ? String(update.organization_id) === org : String(update.slug).toLowerCase() === String(slug).toLowerCase())) {
+      return null;
+    }
     return state.data;
   } catch (error) {
     return null;
