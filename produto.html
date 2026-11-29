@@ -28,14 +28,18 @@
       var choosingSize = window.location.hash === "#tamanhos";
       var freshDetail = false;
       try {
-        var detail = JSON.parse(sessionStorage.getItem("azul_storefront_v5:" + key + ":detail") || "null");
+        var detail = JSON.parse(sessionStorage.getItem("azul_storefront_v6:" + key + ":detail") || "null");
         freshDetail = !choosingSize && detail && detail.productId === product && Date.now() - detail.time <= 15000 && detail.data;
       } catch (e) {}
       if (product && !freshDetail && typeof AbortSignal.timeout === "function") {
         var args = new URLSearchParams(org ? { org: org } : { loja: slug.toLowerCase() });
         args.set("produto", product);
         if (choosingSize) args.set("fresh", "1");
-        window.azulStorefrontStart = fetch("/api/storefront-data?" + args, { signal: AbortSignal.timeout(3500) })
+        var controlled = navigator.serviceWorker && navigator.serviceWorker.controller;
+        window.azulStorefrontStart = fetch("/api/storefront-data?" + args, {
+          method: controlled ? "POST" : "GET",
+          signal: AbortSignal.timeout(3500)
+        })
           .then(function(response) { return response.ok ? response.json() : null; })
           .catch(function() { return null; });
       }

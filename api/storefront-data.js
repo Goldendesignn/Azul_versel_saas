@@ -5,8 +5,9 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 module.exports = async function storefrontData(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
+  // Read-only POST lets clients with an older service worker bypass its stale GET cache.
+  if (req.method !== "GET" && req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
     return res.status(405).end();
   }
 
@@ -45,7 +46,7 @@ module.exports = async function storefrontData(req, res) {
   }
 
   const item = product && data.products?.find(row => row.id === product);
-  if (data.ok && fresh === null && (!product || storefrontVariations(item).length)) {
+  if (req.method === "GET" && data.ok && fresh === null && (!product || storefrontVariations(item).length)) {
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.setHeader("Vercel-CDN-Cache-Control", "public, max-age=15");
   }

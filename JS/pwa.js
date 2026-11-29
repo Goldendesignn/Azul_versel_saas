@@ -132,9 +132,16 @@
 
   installMobileButtonFeedback();
 
-  if (document.currentScript && document.currentScript.hasAttribute("data-storefront")) return;
-
   if (!("serviceWorker" in navigator)) return;
+
+  if (document.currentScript && document.currentScript.hasAttribute("data-storefront")) {
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.getRegistration().then(function(registration) {
+        if (registration) return registration.update();
+      }).catch(function() {});
+    }
+    return;
+  }
 
   var refreshing = false;
 

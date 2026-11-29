@@ -1,4 +1,4 @@
-const AZUL_CACHE = "azul-pwa-v158";
+const AZUL_CACHE = "azul-pwa-v159";
 
 const AZUL_STATIC_ASSETS = [
   "/",
@@ -66,9 +66,10 @@ self.addEventListener("activate", function(event) {
           .filter(function(key) { return key !== AZUL_CACHE; })
           .map(function(key) { return caches.delete(key); })
       );
+    }).then(function() {
+      return self.clients.claim();
     })
   );
-  self.clients.claim();
 });
 
 self.addEventListener("notificationclick", function(event) {
@@ -134,6 +135,8 @@ self.addEventListener("fetch", function(event) {
   var url = new URL(request.url);
 
   if (request.method !== "GET") return;
+  // Catalogue and product data must follow their HTTP cache policy, never the offline asset cache.
+  if (url.origin === self.location.origin && url.pathname === "/api/storefront-data") return;
 
   if (url.hostname.indexOf("supabase.co") >= 0 || url.hostname.indexOf("supabase.com") >= 0) {
     event.respondWith(fetch(request));

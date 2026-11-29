@@ -99,7 +99,7 @@ async function fetchStorefront(org, slug, productId, signal) {
 
 function storefrontCacheKey(org, slug, detail) {
   var storeKey = org ? "org:" + org : "slug:" + String(slug || "").toLowerCase();
-  return detail ? "azul_storefront_v5:" + storeKey + ":detail" : "azul_storefront_v4:" + storeKey + ":catalogue";
+  return detail ? "azul_storefront_v6:" + storeKey + ":detail" : "azul_storefront_v5:" + storeKey + ":catalogue";
 }
 
 function readStorefrontCache(org, slug, productId) {
