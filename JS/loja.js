@@ -281,7 +281,7 @@ function renderShopHero(store) {
       var subtitle = shopEscape(slide.subtitle || store.welcome_message || "");
       var button = shopEscape(slide.button_label || "Ver produtos");
       return '<article class="shop-hero-slide' + (index === 0 ? ' is-active' : '') + '" aria-hidden="' + (index === 0 ? 'false' : 'true') + '">' +
-        '<img ' + (index === 0 ? 'src="' : 'data-src="') + shopEscape(slide.image_url) + '" alt="" decoding="async"' +
+        '<img ' + (index === 0 ? 'src="' : 'data-src="') + shopEscape(storefrontImageSize(slide.image_url, shopHasLimitedConnection() ? "main" : "large")) + '" alt="" decoding="async"' +
           (index === 0 ? (shopHasLimitedConnection() ? ' fetchpriority="low"' : ' fetchpriority="high"') : '') + '>' +
         '<div class="shop-hero-shade"></div>' +
         '<div class="shop-hero-content">' +
@@ -451,8 +451,8 @@ function renderShopProductMedia(product, name, index) {
     return '<div class="shop-product-image" style="aspect-ratio:1/1"><video src="' + shopEscape(url) + '" muted playsinline loop preload="none"></video></div>';
   }
   if (url) {
-    return '<div class="shop-product-image" style="aspect-ratio:1/1"><img src="' + shopEscape(url) + '" alt="' + name + '" ' +
-      (eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"') + ' decoding="async"></div>';
+    return '<div class="shop-product-image" style="aspect-ratio:1/1"><img src="' + shopEscape(storefrontImageSize(url, "card")) + '" alt="' + name + '" ' +
+      (eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" fetchpriority="low"') + ' decoding="async"></div>';
   }
   return '<div class="shop-product-image" style="aspect-ratio:1/1">' + shopEscape(String(product.name || "A").charAt(0).toUpperCase()) + '</div>';
 }

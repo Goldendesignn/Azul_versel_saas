@@ -227,7 +227,10 @@ function renderProductMediaElement(media, name, lazy, compact) {
     }
     return '<video src="' + url + '" controls playsinline preload="none"></video>';
   }
-  return '<img src="' + url + '" alt="' + productEscape(name || "Produto") + '"' + (lazy ? ' loading="lazy"' : ' fetchpriority="high"') + ' decoding="async">';
+  var smallScreen = window.matchMedia("(max-width: 720px)").matches;
+  var size = compact ? "thumb" : (smallScreen ? "main" : "large");
+  return '<img src="' + productEscape(storefrontImageSize(media.url, size)) + '" alt="' + productEscape(name || "Produto") + '"' +
+    (lazy ? ' loading="lazy" fetchpriority="low"' : ' fetchpriority="high"') + ' decoding="async">';
 }
 
 function renderSimilarProductMedia(item, name) {
@@ -236,7 +239,7 @@ function renderSimilarProductMedia(item, name) {
     return '<div class="shop-product-image"><video src="' + productEscape(media.url) + '" muted playsinline loop preload="none"></video></div>';
   }
   if (media && media.url) {
-    return '<div class="shop-product-image"><img src="' + productEscape(media.url) + '" alt="' + name + '" loading="lazy"></div>';
+    return '<div class="shop-product-image"><img src="' + productEscape(storefrontImageSize(media.url, "card")) + '" alt="' + name + '" loading="lazy" fetchpriority="low" decoding="async"></div>';
   }
   return '<div class="shop-product-image">' + productEscape(String(item.name || "A").charAt(0).toUpperCase()) + '</div>';
 }
@@ -244,7 +247,13 @@ function renderSimilarProductMedia(item, name) {
 function selectProductMedia(index) {
   var rows = getProductMediaRows(productItem);
   productSelectedMediaIndex = Math.max(0, Math.min(Number(index) || 0, rows.length - 1));
-  renderProductDetail();
+  var main = document.querySelector(".product-main-image");
+  if (main) main.innerHTML = renderProductMediaElement(rows[productSelectedMediaIndex], productItem.name || "Produto", false);
+  document.querySelectorAll(".product-media-thumb").forEach(function(button, position) {
+    var active = position === productSelectedMediaIndex;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
 }
 
 function renderSimilarProducts() {
@@ -311,7 +320,7 @@ function renderProductDetail() {
   var image = renderProductMediaElement(currentMedia, productItem.name || "Produto", false);
   var thumbs = mediaRows.length > 1
     ? '<div class="product-media-thumbs">' + mediaRows.map(function(media, index) {
-        return '<button type="button" class="product-media-thumb' + (index === productSelectedMediaIndex ? ' is-active' : '') + '" onclick="selectProductMedia(' + index + ')" aria-label="Ver media ' + (index + 1) + '">' +
+        return '<button type="button" class="product-media-thumb' + (index === productSelectedMediaIndex ? ' is-active' : '') + '" onclick="selectProductMedia(' + index + ')" aria-label="Ver media ' + (index + 1) + '" aria-pressed="' + (index === productSelectedMediaIndex) + '">' +
           renderProductMediaElement(media, productItem.name || "Produto", true, true) +
         '</button>';
       }).join("") + '</div>'

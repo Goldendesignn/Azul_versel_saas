@@ -8710,13 +8710,13 @@ function removeOnlineHeroSlide(slideId) {
   renderOnlineHeroSlides();
 }
 
-function compressOnlineHeroImage(file) {
+function compressOnlineImage(file, maxWidth, maxHeight, quality) {
   return new Promise(function(resolve) {
     var reader = new FileReader();
     reader.onload = function(event) {
       var img = new Image();
       img.onload = function() {
-        var ratio = Math.min(1, 1920 / img.width, 1400 / img.height);
+        var ratio = Math.min(1, maxWidth / img.width, maxHeight / img.height);
         var canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.width * ratio));
         canvas.height = Math.max(1, Math.round(img.height * ratio));
@@ -8727,8 +8727,8 @@ function compressOnlineHeroImage(file) {
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         canvas.toBlob(function(blob) {
-          resolve(blob || file);
-        }, "image/webp", .86);
+          resolve(blob && blob.size < file.size ? blob : file);
+        }, "image/webp", quality);
       };
       img.onerror = function() { resolve(file); };
       img.src = String(event.target && event.target.result || "");
@@ -8764,7 +8764,7 @@ async function uploadOnlineHeroSlide(input, slideId) {
   input.disabled = true;
 
   try {
-    var blob = await compressOnlineHeroImage(file);
+    var blob = await compressOnlineImage(file, 1920, 1400, .86);
     var keptOriginal = blob === file;
     var originalExtension = file.type === "image/png" ? "png" : (file.type === "image/webp" ? "webp" : "jpg");
     var extension = keptOriginal ? originalExtension : "webp";
@@ -9332,14 +9332,16 @@ async function uploadOnlineProductMediaFile(file, mediaType) {
     .replace(/[^a-z0-9._-]+/g, "-")
     .replace(/-+/g, "-")
     .slice(-90);
-  var extension = safeName.indexOf(".") >= 0 ? "" : (mediaType === "video" ? ".mp4" : ".jpg");
-  var path = organizationId + "/products/" + productId + "/" + Date.now() + "-" + Math.random().toString(16).slice(2) + "-" + safeName + extension;
+  var media = mediaType === "image" ? await compressOnlineImage(file, 1080, 1080, .83) : file;
+  var fileName = media !== file ? safeName.replace(/\.[^.]*$/, "") + ".webp" : safeName;
+  var extension = fileName.indexOf(".") >= 0 ? "" : (mediaType === "video" ? ".mp4" : ".jpg");
+  var path = organizationId + "/products/" + productId + "/" + Date.now() + "-" + Math.random().toString(16).slice(2) + "-" + fileName + extension;
 
   var uploadResult = await supabaseClient.storage
     .from("online-store-assets")
-    .upload(path, file, {
+    .upload(path, media, {
       cacheControl: "31536000",
-      contentType: file.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
+      contentType: media.type || (mediaType === "video" ? "video/mp4" : "image/jpeg"),
       upsert: false
     });
   if (uploadResult.error) {

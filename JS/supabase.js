@@ -45,3 +45,7 @@ const supabaseClient = typeof supabase === "undefined" ? null : supabase.createC
     fetch: createAzulSupabaseFetch()
   }
 });
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { SUPABASE_URL, SUPABASE_ANON_KEY };
+}

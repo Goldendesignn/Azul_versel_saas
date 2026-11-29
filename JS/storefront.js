@@ -48,6 +48,10 @@ async function storefrontRpc(name, args, signal, keepalive) {
   return payload;
 }
 
+function storefrontImageSize(url, size) {
+  return url.indexOf("/api/storefront-image?") === 0 ? url + "&size=" + size : url;
+}
+
 async function fetchStorefront(org, slug, productId, signal) {
   var args = { p_org_id: org || null, p_slug: org ? null : (slug || null) };
   var fallbackKey = "azul_storefront_legacy_until";
@@ -67,7 +71,7 @@ async function fetchStorefront(org, slug, productId, signal) {
 
 function storefrontCacheKey(org, slug, detail) {
   var storeKey = org ? "org:" + org : "slug:" + String(slug || "").toLowerCase();
-  return (detail ? "azul_storefront_v2:" : "azul_storefront_v3:") + storeKey + (detail ? ":detail" : ":catalogue");
+  return "azul_storefront_v4:" + storeKey + (detail ? ":detail" : ":catalogue");
 }
 
 function readStorefrontCache(org, slug, productId) {

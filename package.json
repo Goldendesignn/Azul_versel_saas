@@ -1,0 +1,7 @@
+{
+  "name": "azul-gestao",
+  "private": true,
+  "dependencies": {
+    "sharp": "0.35.6"
+  }
+}
