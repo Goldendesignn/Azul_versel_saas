@@ -590,31 +590,7 @@ body {
   white-space: nowrap;
 }
 
-.shop-product-variations {
-  min-width: 0;
-  font-size: 12px;
-  color: var(--text);
-}
-
-.shop-product-variations ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.shop-product-variations li {
-  max-width: 100%;
-  padding: 3px 7px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface2);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-+.shop-product-price {
+.shop-product-price {
   align-self: end;
   color: var(--blue);
   font-size: 18px;

@@ -339,7 +339,6 @@ function renderSimilarProducts() {
             '<small title="' + category + '">' + category + '</small>' +
             '<span class="shop-product-stock-text">' + productEscape(stockStatus.text) + '</span>' +
             renderProductCardPrice(item) +
-            (isOut ? '' : renderStorefrontCardVariations(storefrontVariations(item), productEscape)) +
           '</div>' +
           '<div class="shop-product-actions">' +
             '<button type="button" class="shop-view-btn" tabindex="-1">' + (isOut ? 'Ver produto esgotado' : 'Ver produto') + ' <span aria-hidden="true">&rarr;</span></button>' +
@@ -738,7 +737,8 @@ async function loadProductPage() {
   }
 
   try {
-    var data = readStorefrontCache(org, slug, productId);
+    var choosingSize = window.location.hash === "#tamanhos";
+    var data = choosingSize ? null : readStorefrontCache(org, slug, productId);
     if (!data) {
       data = await window.azulStorefrontStart || await fetchStorefront(org, slug, productId);
       if (data.ok) writeStorefrontCache(org, slug, productId, data);
@@ -757,7 +757,7 @@ async function loadProductPage() {
     applyProductBranding(productStore);
     renderProductDetail();
     storefrontMeta.activate(productStore, productItem);
-    if (window.location.hash === "#tamanhos") focusProductSizes();
+    if (choosingSize) focusProductSizes();
   } catch (e) {
     if (container) container.innerHTML = '<div class="product-error">' + productEscape(e.message || "Erro ao carregar produto.") + '</div>';
   }

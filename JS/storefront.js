@@ -31,14 +31,6 @@ function storefrontVariations(product) {
   });
 }
 
-function renderStorefrontCardVariations(variations, escapeHtml) {
-  if (!variations.length) return "";
-  return '<div class="shop-product-variations">' +
-    '<span>Tamanhos / opções</span><ul>' +
-    variations.map(function(label) { return '<li>' + escapeHtml(label) + '</li>'; }).join("") +
-    '</ul></div>';
-}
-
 async function storefrontRpc(name, args, signal, keepalive) {
   var response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",
@@ -107,7 +99,7 @@ async function fetchStorefront(org, slug, productId, signal) {
 
 function storefrontCacheKey(org, slug, detail) {
   var storeKey = org ? "org:" + org : "slug:" + String(slug || "").toLowerCase();
-  return "azul_storefront_v4:" + storeKey + (detail ? ":detail" : ":catalogue");
+  return detail ? "azul_storefront_v5:" + storeKey + ":detail" : "azul_storefront_v4:" + storeKey + ":catalogue";
 }
 
 function readStorefrontCache(org, slug, productId) {
@@ -128,7 +120,15 @@ function readStorefrontCache(org, slug, productId) {
 
 function writeStorefrontCache(org, slug, productId, data) {
   try {
-    sessionStorage.setItem(storefrontCacheKey(org, slug, !!productId), JSON.stringify({
+    var key = storefrontCacheKey(org, slug, !!productId);
+    if (productId) {
+      var product = (data.products || []).find(function(item) { return String(item.id) === productId; });
+      if (!storefrontVariations(product).length) {
+        sessionStorage.removeItem(key);
+        return;
+      }
+    }
+    sessionStorage.setItem(key, JSON.stringify({
       productId: productId || null, time: Date.now(), data: data
     }));
   } catch (error) {}
@@ -139,4 +139,8 @@ function clearStorefrontCache(org, slug) {
     sessionStorage.removeItem(storefrontCacheKey(org, slug, false));
     sessionStorage.removeItem(storefrontCacheKey(org, slug, true));
   } catch (error) {}
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { storefrontVariations };
 }

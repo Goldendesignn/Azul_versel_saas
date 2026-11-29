@@ -1,4 +1,5 @@
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = require("../JS/supabase.js");
+const { storefrontVariations } = require("../JS/storefront.js");
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -14,7 +15,9 @@ module.exports = async function storefrontData(req, res) {
   const slug = query.get("loja");
   const product = query.get("produto");
   const limit = query.get("limit");
-  if (query.size !== 2 || (org === null) === (slug === null)
+  const fresh = query.get("fresh");
+  if (query.size !== (fresh === null ? 2 : 3) || (org === null) === (slug === null)
+    || (fresh !== null && (fresh !== "1" || product === null))
     || (org !== null && !uuid.test(org))
     || (slug !== null && !/^[a-z0-9_-]{1,100}$/.test(slug))
     || (product === null ? !["2", "4"].includes(limit) : !uuid.test(product))) {
@@ -41,7 +44,8 @@ module.exports = async function storefrontData(req, res) {
     return res.status(502).end();
   }
 
-  if (data.ok) {
+  const item = product && data.products?.find(row => row.id === product);
+  if (data.ok && fresh === null && (!product || storefrontVariations(item).length)) {
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.setHeader("Vercel-CDN-Cache-Control", "public, max-age=15");
   }

@@ -718,7 +718,6 @@ function renderShopProducts(append, startIndex) {
     var category = shopEscape(product.category || "Produto");
     var status = getShopStockStatus(product);
     var isOut = status.className === "is-out";
-    var variations = storefrontVariations(product);
     var image = renderShopProductMedia(product, name, globalIndex);
 
     return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '" role="link" tabindex="0" onclick="openShopProduct(\'' + id + '\')" onkeydown="if(event.target===this&&(event.key===\'Enter\'||event.key===\' \')){event.preventDefault();openShopProduct(\'' + id + '\')}">' +
@@ -732,10 +731,9 @@ function renderShopProducts(append, startIndex) {
         '<small title="' + category + '">' + category + '</small>' +
         '<span class="shop-product-stock-text">' + shopEscape(status.text) + '</span>' +
         renderShopProductPrice(product) +
-        (isOut ? '' : renderStorefrontCardVariations(variations, shopEscape)) +
       '</div>' +
       '<div class="shop-product-actions">' +
-        '<button type="button" class="shop-add-card-btn" onclick="event.stopPropagation(); addShopProduct(\'' + id + '\')" ' + (isOut ? 'disabled' : '') + '>' + (isOut ? 'Esgotado' : variations.length ? 'Escolher tamanho' : 'Adicionar') + '</button>' +
+        '<button type="button" class="shop-add-card-btn" onclick="event.stopPropagation(); addShopProduct(\'' + id + '\')" ' + (isOut ? 'disabled' : '') + '>' + (isOut ? 'Esgotado' : 'Adicionar') + '</button>' +
         '<button type="button" class="shop-view-btn" onclick="event.stopPropagation(); openShopProduct(\'' + id + '\')" aria-label="Ver detalhes de ' + name + '">Ver produto <span aria-hidden="true">&rarr;</span></button>' +
       '</div>' +
     '</article>';
