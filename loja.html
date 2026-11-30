@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt" class="storefront-page">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -16,7 +16,7 @@
       function darken(hex) {
         var color = String(hex || "#0b3d91").slice(1);
         return "#" + [0, 2, 4].map(function(start) {
-          var part = Math.max(0, Math.round(parseInt(color.slice(start, start + 2), 16) * 0.62));
+          var part = Math.min(114, Math.round(parseInt(color.slice(start, start + 2), 16) * 0.62));
           return part.toString(16).padStart(2, "0");
         }).join("");
       }
@@ -50,6 +50,7 @@
   <link rel="icon" href="Assets/icon-192.png" type="image/png">
   <link rel="stylesheet" href="CSS/loja.css">
   <link rel="stylesheet" href="CSS/storefront-meta.css">
+  <link rel="stylesheet" href="CSS/storefront-design.css">
   <link rel="preconnect" href="https://nekxpfooskfxeafbpjqp.supabase.co" crossorigin>
   <script src="JS/supabase.js" defer></script>
   <script src="JS/storefront.js" defer></script>
@@ -61,63 +62,39 @@
     <header class="shop-header">
       <div class="shop-brand">
         <img src="Assets/icon-192.png" alt="">
-        <div>
-          <strong id="shopName">Loja Azul</strong>
-          <span id="shopSubtitle">Catalogo WhatsApp</span>
-        </div>
+        <strong id="shopName">Loja Azul</strong>
       </div>
-      <span class="shop-header-label">Catalogo online</span>
+      <nav class="storefront-header-nav" aria-label="Navegação da loja">
+        <a href="#catalogo">Catálogo</a>
+        <button type="button" class="storefront-cart-trigger" id="shopHeaderCart" onclick="openShopCart()"
+          aria-controls="shopCart" aria-haspopup="dialog">Carrinho <span id="shopHeaderCartCount">0</span></button>
+      </nav>
     </header>
 
     <section class="shop-hero" id="shopHero" aria-label="Destaques da loja">
       <div class="shop-hero-track" id="shopHeroTrack">
         <article class="shop-hero-slide is-active shop-hero-fallback">
           <div class="shop-hero-content">
-            <span>Compra pelo WhatsApp</span>
-            <h1 id="shopHeroTitle">Escolha os produtos</h1>
-            <p id="shopWelcome">Adiciona produtos ao carrinho e envia o pedido pelo WhatsApp.</p>
+            <h1 id="shopHeroTitle">Bem-vindo à loja</h1>
           </div>
         </article>
       </div>
-      <button type="button" class="shop-hero-arrow shop-hero-prev" id="shopHeroPrev" aria-label="Imagem anterior">&lsaquo;</button>
-      <button type="button" class="shop-hero-arrow shop-hero-next" id="shopHeroNext" aria-label="Proxima imagem">&rsaquo;</button>
+      <button type="button" class="shop-hero-arrow shop-hero-prev" id="shopHeroPrev" aria-label="Imagem anterior" hidden>&lsaquo;</button>
+      <button type="button" class="shop-hero-arrow shop-hero-next" id="shopHeroNext" aria-label="Próxima imagem" hidden>&rsaquo;</button>
       <div class="shop-hero-dots" id="shopHeroDots" aria-label="Escolher imagem"></div>
     </section>
 
-    <section class="shop-trust-strip" aria-label="Vantagens da loja">
-      <div>
-        <span aria-hidden="true">W</span>
-        <strong>Pedido no WhatsApp</strong>
-        <small>Envia a lista pronta para a loja.</small>
-      </div>
-      <div>
-        <span aria-hidden="true">&#10003;</span>
-        <strong>Produtos organizados</strong>
-        <small>Filtra por categoria e encontra rapido.</small>
-      </div>
-      <div>
-        <span aria-hidden="true">&#128722;</span>
-        <strong>Compra simples</strong>
-        <small>Escolhe o produto e confirma na pagina.</small>
-      </div>
-    </section>
-
-    <section class="shop-category-bar" aria-label="Categorias de produtos">
-      <div class="shop-category-label">
-        <span class="shop-category-label-icon" aria-hidden="true">&#9776;</span>
-        <strong>Categorias</strong>
-      </div>
-      <button type="button" class="shop-category-scroll shop-category-scroll-prev" onclick="scrollShopCategories(-1)" aria-label="Categorias anteriores">&lsaquo;</button>
-      <div class="shop-category-track" id="shopCategoryTrack">
-        <button type="button" class="shop-category-chip is-active">Todos</button>
-      </div>
-      <button type="button" class="shop-category-scroll shop-category-scroll-next" onclick="scrollShopCategories(1)" aria-label="Proximas categorias">&rsaquo;</button>
-    </section>
-
     <div class="shop-content-grid">
-      <div class="shop-catalog-panel">
+      <div class="shop-catalog-panel" id="catalogo">
+        <h2 class="storefront-catalog-title">Catálogo</h2>
         <section class="shop-search">
-          <input type="text" id="shopSearch" maxlength="120" placeholder="Pesquisar produto, categoria, tamanho...">
+          <input type="search" id="shopSearch" aria-label="Pesquisar produtos" maxlength="120" placeholder="Pesquisar produtos">
+        </section>
+
+        <section class="shop-category-bar" aria-label="Categorias de produtos">
+          <div class="shop-category-track" id="shopCategoryTrack">
+            <button type="button" class="shop-category-chip is-active">Todos</button>
+          </div>
         </section>
 
         <section class="shop-products" id="shopProducts">
@@ -125,20 +102,17 @@
         </section>
       </div>
 
-      <aside class="shop-cart" id="shopCart" aria-label="Carrinho de compras">
-        <button type="button" class="shop-mobile-cart-summary" id="shopCartToggle" aria-label="Abrir ou fechar carrinho">
-          <span>Ver carrinho</span>
-          <strong><span id="shopMobileCartCount">0 produtos</span> | <span id="shopMobileCartTotal">0 Kz</span></strong>
-          <span class="shop-cart-arrow" aria-hidden="true">^</span>
-        </button>
-
+      <dialog class="shop-cart" id="shopCart" aria-labelledby="shopCartTitle">
         <div class="shop-cart-panel">
           <div class="shop-cart-head">
             <div>
-              <span>Pedido</span>
-              <strong><span id="shopCartCount">0</span> produto(s) | <span id="shopCartTotal">0 Kz</span></strong>
+              <span id="shopCartTitle">Carrinho</span>
+              <strong><span id="shopCartCount">0</span> <span id="shopCartCountLabel">produtos</span> · <span id="shopCartTotal">0 Kz</span></strong>
             </div>
-            <button type="button" onclick="clearShopCart()">Limpar</button>
+            <div class="shop-cart-head-actions">
+              <button type="button" onclick="clearShopCart()">Limpar</button>
+              <button type="button" class="storefront-cart-close" onclick="this.closest('dialog').close()" aria-label="Fechar carrinho" autofocus>×</button>
+            </div>
           </div>
 
           <div class="shop-cart-list" id="shopCartList">
@@ -161,9 +135,10 @@
             <a class="shop-whatsapp-btn" id="shopOrderWhatsApp" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
           </div>
         </div>
-      </aside>
+      </dialog>
     </div>
   </main>
+  <p class="storefront-visually-hidden" id="shopCartFeedback" role="status"></p>
 
 <script src="JS/pwa.js" defer data-storefront></script>
 </body>

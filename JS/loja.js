@@ -1,7 +1,7 @@
 var shopStore = null;
 var shopProducts = [];
 var shopCart = [];
-var shopCartOpen = false;
+var shopCartOpenedFromUrl = false;
 var shopHeroIndex = 0;
 var shopHeroTimer = null;
 var shopHeroTouchStartX = 0;
@@ -133,7 +133,7 @@ function normalizeShopColor(value) {
 function darkenShopColor(hex) {
   var color = normalizeShopColor(hex).slice(1);
   var parts = [0, 2, 4].map(function(start) {
-    return Math.max(0, Math.round(parseInt(color.slice(start, start + 2), 16) * 0.62));
+    return Math.min(114, Math.round(parseInt(color.slice(start, start + 2), 16) * 0.62));
   });
   return "#" + parts.map(function(part) {
     return part.toString(16).padStart(2, "0");
@@ -171,7 +171,7 @@ function saveShopThemeCache(store) {
   try {
     localStorage.setItem(key, JSON.stringify({
       store_name: store.store_name || "Loja Azul",
-      hero_title: store.hero_title || "Escolha os produtos",
+      hero_title: store.hero_title || "",
       hero_slides: normalizeShopHeroSlides(store.hero_slides),
       welcome_message: store.welcome_message || "",
       theme_color: normalizeShopColor(store.theme_color),
@@ -238,6 +238,7 @@ function showShopHeroSlide(index, restart) {
   slides.forEach(function(slide, slideIndex) {
     var active = slideIndex === shopHeroIndex;
     slide.classList.toggle("is-active", active);
+    slide.inert = !active;
     slide.setAttribute("aria-hidden", active ? "false" : "true");
   });
   dots.forEach(function(dot, dotIndex) {
@@ -249,7 +250,7 @@ function showShopHeroSlide(index, restart) {
 }
 
 function scrollToShopProducts() {
-  var products = document.getElementById("shopProducts");
+  var products = document.getElementById("catalogo");
   if (products) products.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -261,8 +262,8 @@ function renderShopHero(store) {
   if (!track || !dots) return;
 
   var slides = normalizeShopHeroSlides(store && store.hero_slides);
-  var fallbackTitle = shopEscape(store.hero_title || "Escolha os produtos");
-  var fallbackMessage = shopEscape(store.welcome_message || "Adiciona produtos ao carrinho e envia o pedido pelo WhatsApp.");
+  var fallbackTitle = shopEscape(store.hero_title || store.store_name || "Loja Azul");
+  var fallbackMessage = shopEscape(store.welcome_message || "");
   var hero = document.getElementById("shopHero");
   if (hero) hero.classList.toggle("is-fallback", !slides.length);
 
@@ -270,9 +271,8 @@ function renderShopHero(store) {
     track.innerHTML =
       '<article class="shop-hero-slide is-active shop-hero-fallback" aria-hidden="false">' +
         '<div class="shop-hero-content">' +
-          '<span>Compra pelo WhatsApp</span>' +
           '<h1 id="shopHeroTitle">' + fallbackTitle + '</h1>' +
-          '<p id="shopWelcome">' + fallbackMessage + '</p>' +
+          (fallbackMessage ? '<p>' + fallbackMessage + '</p>' : '') +
         '</div>' +
       '</article>';
   } else {
@@ -280,12 +280,10 @@ function renderShopHero(store) {
       var title = shopEscape(slide.title || store.hero_title || "Escolha os produtos");
       var subtitle = shopEscape(slide.subtitle || store.welcome_message || "");
       var button = shopEscape(slide.button_label || "Ver produtos");
-      return '<article class="shop-hero-slide' + (index === 0 ? ' is-active' : '') + '" aria-hidden="' + (index === 0 ? 'false' : 'true') + '">' +
+      return '<article class="shop-hero-slide' + (index === 0 ? ' is-active' : '') + '" aria-hidden="' + (index === 0 ? 'false' : 'true') + '"' + (index === 0 ? '' : ' inert') + '>' +
         '<img ' + (index === 0 ? 'src="' : 'data-src="') + shopEscape(storefrontImageSize(slide.image_url, shopHasLimitedConnection() ? "main" : "large")) + '" alt="" decoding="async"' +
           (index === 0 ? (shopHasLimitedConnection() ? ' fetchpriority="low"' : ' fetchpriority="high"') : '') + '>' +
-        '<div class="shop-hero-shade"></div>' +
         '<div class="shop-hero-content">' +
-          '<span>Compra pelo WhatsApp</span>' +
           '<h1>' + title + '</h1>' +
           (subtitle ? '<p>' + subtitle + '</p>' : '') +
           '<button type="button" class="shop-hero-cta" onclick="scrollToShopProducts()">' + button + '</button>' +
@@ -307,8 +305,6 @@ function renderShopHero(store) {
 function applyShopBranding(store, saveCache) {
   store = store || {};
   var name = store.store_name || "Loja Azul";
-  var hero = store.hero_title || "Escolha os produtos";
-  var welcome = store.welcome_message || "Adiciona produtos ao carrinho e envia o pedido pelo WhatsApp.";
   var themeColor = normalizeShopColor(store.theme_color);
   var fontFamily = getShopFontFamily(store.font_family);
   var logoUrl = String(store.logo_url || "").trim() || "Assets/icon-192.png";
@@ -317,22 +313,10 @@ function applyShopBranding(store, saveCache) {
   document.documentElement.style.setProperty("--blue", themeColor);
   document.documentElement.style.setProperty("--blue2", darkenShopColor(themeColor));
   document.documentElement.style.setProperty("--shop-font-family", fontFamily);
-
-  var themeMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeMeta) themeMeta.setAttribute("content", themeColor);
- 
-
-  var shopName = document.getElementById("shopName");
-
-  if (shopName) shopName.textContent = name;
-  renderShopHero(Object.assign({}, store, {
-    hero_title: hero,
-    welcome_message: welcome
-  }));
-
-  document.querySelectorAll(".shop-brand img").forEach(function(img) {
-    img.src = logoUrl;
-  });
+  document.querySelector('meta[name="theme-color"]').content = themeColor;
+  document.getElementById("shopName").textContent = name;
+  document.querySelector(".shop-brand img").src = logoUrl;
+  renderShopHero(store);
 
   if (saveCache) saveShopThemeCache(store);
 }
@@ -532,15 +516,6 @@ function selectShopCategory(index, button) {
   refreshShopFilters();
 }
 
-function scrollShopCategories(direction) {
-  var track = document.getElementById("shopCategoryTrack");
-  if (!track) return;
-  track.scrollBy({
-    left: Number(direction || 1) * Math.max(220, track.clientWidth * .72),
-    behavior: "smooth"
-  });
-}
-
 function findShopProduct(id) {
   return shopKnownProducts.get(String(id));
 }
@@ -673,10 +648,10 @@ function applyShopPayload(data, filter) {
   renderShopProducts();
   renderShopCart();
   storefrontMeta.activate(shopStore);
-  if (!shopCartOpen && shopParam("cart") === "open") {
+  if (!shopCartOpenedFromUrl && shopParam("cart") === "open") {
+    shopCartOpenedFromUrl = true;
     openShopCart();
-    var field = document.getElementById("shopCustomerName");
-    if (field && shopParam("checkout") === "1") field.focus();
+    if (shopCart.length && shopParam("checkout") === "1") document.getElementById("shopCustomerName").focus();
   }
 }
 
@@ -863,8 +838,12 @@ function addShopProduct(id) {
   var stock = Number(product.stock_shop) || 0;
 
   if (getShopCartQty(id) + qty > stock) {
-    openShopCart();
-    setShopFormError(stock > 0 ? "Stock disponível: " + stock + " unidade(s)." : "Produto esgotado.");
+    var message = stock > 0 ? "Stock disponível: " + stock + " unidade(s)." : "Produto esgotado.";
+    document.getElementById("shopCartFeedback").textContent = message;
+    if (shopCart.length) {
+      openShopCart();
+      setShopFormError(message);
+    }
     return;
   }
 
@@ -889,6 +868,7 @@ function addShopProduct(id) {
   if (qtyEl) qtyEl.textContent = "1";
   renderShopCart();
   flashShopCartSummary();
+  document.getElementById("shopCartFeedback").textContent = product.name + " adicionado ao carrinho.";
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([
     { id: product.id, qty: qty, price: product.sale_price }
   ], Number(product.sale_price) * qty));
@@ -929,7 +909,7 @@ function changeShopCartItemQty(index, delta) {
 }
 
 function flashShopCartSummary() {
-  var cart = document.getElementById("shopCart");
+  var cart = document.getElementById("shopHeaderCart");
   if (!cart) return;
   cart.classList.remove("has-new-item");
   void cart.offsetWidth;
@@ -948,8 +928,6 @@ function getShopCartTotal() {
 function renderShopCart() {
   var list = document.getElementById("shopCartList");
   var count = document.getElementById("shopCartCount");
-  var mobileCount = document.getElementById("shopMobileCartCount");
-  var mobileTotal = document.getElementById("shopMobileCartTotal");
   var total = document.getElementById("shopCartTotal");
   var btn = document.getElementById("shopWhatsappBtn");
 
@@ -960,8 +938,10 @@ function renderShopCart() {
   saveShopCartToStorage();
 
   if (count) count.textContent = String(qty);
-  if (mobileCount) mobileCount.textContent = qty + (qty === 1 ? " produto" : " produtos");
-  if (mobileTotal) mobileTotal.textContent = shopMoney(getShopCartTotal());
+  document.getElementById("shopCartCountLabel").textContent = qty === 1 ? "produto" : "produtos";
+  document.getElementById("shopHeaderCartCount").textContent = String(qty);
+  document.getElementById("shopCart").classList.toggle("has-items", !!qty);
+  if (qty) document.getElementById("shopOrderConfirmation").hidden = true;
   if (total) total.textContent = shopMoney(getShopCartTotal());
   if (btn) btn.disabled = shopOrderPending || !shopStore || !shopCart.length;
 
@@ -1149,25 +1129,9 @@ async function submitShopCheckout(event) {
   }
 }
 
-function scrollToCart() {
-  openShopCart();
-  if (window.matchMedia && window.matchMedia("(max-width: 720px)").matches) return;
-  var cart = document.getElementById("shopCart");
-  if (cart) cart.scrollIntoView({ behavior: "smooth", block: "end" });
-}
-
-function toggleShopCart(forceOpen) {
-  var cart = document.getElementById("shopCart");
-  if (!cart) return;
-
-  shopCartOpen = typeof forceOpen === "boolean" ? forceOpen : !shopCartOpen;
-  cart.classList.toggle("is-open", shopCartOpen);
-  var button = document.getElementById("shopCartToggle");
-  if (button) button.setAttribute("aria-expanded", shopCartOpen ? "true" : "false");
-}
-
 function openShopCart() {
-  toggleShopCart(true);
+  var cart = document.getElementById("shopCart");
+  if (!cart.open) cart.showModal();
 }
 
 function refreshShopFilters() {
@@ -1188,15 +1152,6 @@ function bindShopSearchInput() {
   input.addEventListener("input", function() {
     clearTimeout(shopSearchDebounceTimer);
     shopSearchDebounceTimer = setTimeout(refreshShopFilters, 250);
-  });
-}
-
-function bindShopCartToggle() {
-  var button = document.getElementById("shopCartToggle");
-  if (!button) return;
-
-  button.addEventListener("click", function() {
-    toggleShopCart();
   });
 }
 
@@ -1226,7 +1181,10 @@ document.addEventListener("DOMContentLoaded", function() {
     checkout.addEventListener("focusin", trackShopCheckoutStart);
     checkout.addEventListener("submit", submitShopCheckout);
   }
-  bindShopCartToggle();
+  var cart = document.getElementById("shopCart");
+  cart.addEventListener("click", function(event) {
+    if (event.target === cart) cart.close();
+  });
   bindShopSearchInput();  
   initShopInfiniteScroll();
   
