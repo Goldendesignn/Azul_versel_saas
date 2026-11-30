@@ -31,6 +31,12 @@ function storefrontVariations(product) {
   });
 }
 
+function storefrontRenderCartCount(id, quantity) {
+  var badge = document.getElementById(id);
+  badge.textContent = String(quantity);
+  badge.classList.toggle("has-items", quantity > 0);
+}
+
 async function storefrontRpc(name, args, signal, keepalive) {
   var response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",

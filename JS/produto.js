@@ -683,7 +683,7 @@ function renderProductCartPopup() {
 
 function renderProductCartState(justAdded) {
   var qty = getProductPageCartQty();
-  document.getElementById("productHeaderCartCount").textContent = String(qty);
+  storefrontRenderCartCount("productHeaderCartCount", qty);
   if (document.getElementById("productCartPopup")) renderProductCartPopup();
   setProductFormError("");
   if (!justAdded) return;

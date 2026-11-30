@@ -940,7 +940,7 @@ function renderShopCart() {
 
   if (count) count.textContent = String(qty);
   document.getElementById("shopCartCountLabel").textContent = qty === 1 ? "produto" : "produtos";
-  document.getElementById("shopHeaderCartCount").textContent = String(qty);
+  storefrontRenderCartCount("shopHeaderCartCount", qty);
   document.getElementById("shopCart").classList.toggle("has-items", !!qty);
   if (qty) document.getElementById("shopOrderConfirmation").hidden = true;
   if (total) total.textContent = shopMoney(getShopCartTotal());
