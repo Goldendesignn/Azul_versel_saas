@@ -58,7 +58,7 @@
   <script src="JS/loja.js" defer></script>
 </head>
 <body>
-  <main class="shop-shell">
+  <main class="shop-shell" id="inicio">
     <header class="shop-header">
       <div class="shop-brand">
         <img src="Assets/icon-192.png" alt="">
@@ -67,7 +67,7 @@
       <nav class="storefront-header-nav" aria-label="Navegação da loja">
         <a href="#catalogo">Catálogo</a>
         <button type="button" class="storefront-cart-trigger" id="shopHeaderCart" onclick="openShopCart()"
-          aria-controls="shopCart" aria-haspopup="dialog">Carrinho <span id="shopHeaderCartCount">0</span></button>
+          aria-label="Carrinho" aria-describedby="shopHeaderCartCount" aria-controls="shopCart" aria-haspopup="dialog"><i class="storefront-bag-icon" aria-hidden="true"></i><span class="storefront-cart-label">Carrinho</span><span class="storefront-cart-count" id="shopHeaderCartCount">0</span></button>
       </nav>
     </header>
 
@@ -88,11 +88,11 @@
       <div class="shop-catalog-panel" id="catalogo">
         <h2 class="storefront-catalog-title">Catálogo</h2>
         <section class="shop-search">
-          <input type="search" id="shopSearch" aria-label="Pesquisar produtos" maxlength="120" placeholder="Pesquisar produtos">
+          <input type="search" id="shopSearch" aria-label="Pesquisar produtos" maxlength="120" placeholder="Pesquisar">
         </section>
 
         <section class="shop-category-bar" aria-label="Categorias de produtos">
-          <div class="shop-category-track" id="shopCategoryTrack">
+          <div class="shop-category-track" id="shopCategoryTrack" tabindex="-1">
             <button type="button" class="shop-category-chip is-active">Todos</button>
           </div>
         </section>
@@ -138,6 +138,11 @@
       </dialog>
     </div>
   </main>
+  <nav class="shop-mobile-nav" aria-label="Atalhos da loja">
+    <a href="#inicio"><i class="shop-nav-home" aria-hidden="true"></i>Loja</a>
+    <a href="#shopSearch" id="shopMobileSearch"><i class="shop-nav-search" aria-hidden="true"></i>Pesquisar</a>
+    <a href="#shopCategoryTrack"><i class="shop-nav-categories" aria-hidden="true"></i>Categorias</a>
+  </nav>
   <p class="storefront-visually-hidden" id="shopCartFeedback" role="status"></p>
 
 <script src="JS/pwa.js" defer data-storefront></script>

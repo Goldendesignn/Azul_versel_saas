@@ -266,6 +266,7 @@ function renderShopHero(store) {
   var fallbackMessage = shopEscape(store.welcome_message || "");
   var hero = document.getElementById("shopHero");
   if (hero) hero.classList.toggle("is-fallback", !slides.length);
+  var imageSize = shopHasLimitedConnection() || window.matchMedia("(max-width: 720px)").matches ? "main" : "large";
 
   if (!slides.length) {
     track.innerHTML =
@@ -281,7 +282,7 @@ function renderShopHero(store) {
       var subtitle = shopEscape(slide.subtitle || store.welcome_message || "");
       var button = shopEscape(slide.button_label || "Ver produtos");
       return '<article class="shop-hero-slide' + (index === 0 ? ' is-active' : '') + '" aria-hidden="' + (index === 0 ? 'false' : 'true') + '"' + (index === 0 ? '' : ' inert') + '>' +
-        '<img ' + (index === 0 ? 'src="' : 'data-src="') + shopEscape(storefrontImageSize(slide.image_url, shopHasLimitedConnection() ? "main" : "large")) + '" alt="" decoding="async"' +
+        '<img ' + (index === 0 ? 'src="' : 'data-src="') + shopEscape(storefrontImageSize(slide.image_url, imageSize)) + '" alt="" decoding="async"' +
           (index === 0 ? (shopHasLimitedConnection() ? ' fetchpriority="low"' : ' fetchpriority="high"') : '') + '>' +
         '<div class="shop-hero-content">' +
           '<h1>' + title + '</h1>' +
@@ -655,15 +656,14 @@ function applyShopPayload(data, filter) {
   }
 }
 
-function openShopProduct(id, chooseSize) {
+function shopProductUrl(id) {
   var url = new URL("produto.html", window.location.href);
   var org = shopParam("org");
   var slug = shopParam("loja");
   if (org) url.searchParams.set("org", org);
   if (slug) url.searchParams.set("loja", slug);
   url.searchParams.set("produto", id);
-  if (chooseSize) url.hash = "tamanhos";
-  window.location.href = url.toString();
+  return url.toString();
 }
 
 function renderShopProducts(append, startIndex) {
@@ -690,12 +690,13 @@ function renderShopProducts(append, startIndex) {
     var globalIndex = startIndex + i;
     var id = shopEscape(product.id);
     var name = shopEscape(product.name || "");
+    var detailUrl = shopEscape(shopProductUrl(product.id));
     var category = shopEscape(product.category || "Produto");
     var status = getShopStockStatus(product);
     var isOut = status.className === "is-out";
     var image = renderShopProductMedia(product, name, globalIndex);
 
-    return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '" role="link" tabindex="0" onclick="openShopProduct(\'' + id + '\')" onkeydown="if(event.target===this&&(event.key===\'Enter\'||event.key===\' \')){event.preventDefault();openShopProduct(\'' + id + '\')}">' +
+    return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '">' +
       '<div class="shop-product-media-wrap">' +
         image +
         (isShopProductPromo(product) ? '<span class="shop-promo-badge">Promo</span>' : '') +
@@ -708,8 +709,8 @@ function renderShopProducts(append, startIndex) {
         renderShopProductPrice(product) +
       '</div>' +
       '<div class="shop-product-actions">' +
-        '<button type="button" class="shop-add-card-btn" onclick="event.stopPropagation(); addShopProduct(\'' + id + '\')" ' + (isOut ? 'disabled' : '') + '>' + (isOut ? 'Esgotado' : 'Adicionar') + '</button>' +
-        '<button type="button" class="shop-view-btn" onclick="event.stopPropagation(); openShopProduct(\'' + id + '\')" aria-label="Ver detalhes de ' + name + '">Ver produto <span aria-hidden="true">&rarr;</span></button>' +
+        '<a class="shop-view-btn" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label">Ver produto <span aria-hidden="true">&rarr;</span></span></a>' +
+        '<button type="button" class="shop-add-card-btn" onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' + (isOut ? 'Esgotado' : 'Adicionar') + '</button>' +
       '</div>' +
     '</article>';
   }).join("");
@@ -830,7 +831,7 @@ function addShopProduct(id) {
   var product = findShopProduct(id);
   if (!product) return;
   if (storefrontVariations(product).length) {
-    openShopProduct(id, true);
+    window.location.href = shopProductUrl(id) + "#tamanhos";
     return;
   }
 
@@ -1185,7 +1186,11 @@ document.addEventListener("DOMContentLoaded", function() {
   cart.addEventListener("click", function(event) {
     if (event.target === cart) cart.close();
   });
-  bindShopSearchInput();  
+  bindShopSearchInput();
+  document.getElementById("shopMobileSearch")?.addEventListener("click", function(event) {
+    event.preventDefault();
+    document.getElementById("shopSearch").focus();
+  });
   initShopInfiniteScroll();
   
   var hero = document.getElementById("shopHero");

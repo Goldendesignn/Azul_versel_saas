@@ -67,6 +67,7 @@
 <body>
   <main class="product-page-shell">
     <header class="product-page-header">
+      <a class="product-mobile-back" id="productMobileBack" href="loja.html" aria-label="Voltar ao catálogo"><i aria-hidden="true"></i></a>
       <a class="product-store-brand" id="productBrandLink" href="loja.html">
         <img src="Assets/icon-192.png" id="productStoreLogo" alt="">
         <strong id="productStoreName">Loja Azul</strong>
@@ -74,7 +75,7 @@
       <nav class="storefront-header-nav" aria-label="Navegação da loja">
         <a id="productCatalogueLink" href="loja.html">Catálogo</a>
         <button type="button" class="storefront-cart-trigger" id="productHeaderCart" onclick="toggleProductHeaderCart()"
-          aria-controls="productCartPopup" aria-expanded="false">Carrinho <span id="productHeaderCartCount">0</span></button>
+          aria-label="Carrinho" aria-describedby="productHeaderCartCount" aria-controls="productCartPopup" aria-expanded="false"><i class="storefront-bag-icon" aria-hidden="true"></i><span class="storefront-cart-label">Carrinho</span><span class="storefront-cart-count" id="productHeaderCartCount">0</span></button>
       </nav>
     </header>
 

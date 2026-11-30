@@ -388,7 +388,7 @@ function renderProductDetail() {
   var whatsappAction = whatsappUrl ? '<div class="product-whatsapp-dock">' +
     '<a class="product-whatsapp-button" id="productWhatsAppLink" href="' + productEscape(whatsappUrl) +
     '" target="_blank" rel="noopener noreferrer" onclick="orderProductOnWhatsApp(event)">' +
-    (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</a></div>' : '';
+    (isOut ? 'Perguntar disponibilidade' : '<span class="product-whatsapp-prefix">Pedir pelo </span>WhatsApp') + '</a></div>' : '';
   var quantityControl = '<fieldset class="product-fieldset"><legend>Quantidade</legend>' +
     '<div class="product-quantity"><button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade">−</button>' +
     '<strong id="productQuantity">' + productQuantity + '</strong>' +
@@ -407,7 +407,12 @@ function renderProductDetail() {
     '<nav class="storefront-breadcrumb" aria-label="Localização"><a href="' + productEscape(productCatalogUrl()) +
       '">Catálogo</a><span aria-hidden="true">/</span><span>' + category + '</span></nav>' +
     '<div class="product-layout">' +
+      '<div class="product-media' + (thumbs ? ' has-thumbnails' : '') + '">' +
+        '<div class="product-main-image">' + image + '</div>' +
+        thumbs +
+      '</div>' +
       '<div class="product-summary">' +
+        '<span class="product-collection">' + category + '</span>' +
         '<h1 class="product-title">' + name + '</h1>' +
         renderProductPriceBlock(productItem) +
         (whatsappUrl ? '<p class="product-cash-on-delivery">Pagamento na entrega</p>' : '') +
@@ -418,10 +423,6 @@ function renderProductDetail() {
           (whatsappUrl && !isOut ? '<a class="product-size-help" id="productWhatsAppHelp" href="' + productEscape(whatsappUrl) +
             '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">Dúvidas sobre o tamanho?</a>' : '') +
           '</fieldset>' : '') +
-      '</div>' +
-      '<div class="product-media">' +
-        '<div class="product-main-image">' + image + '</div>' +
-        thumbs +
       '</div>' +
       '<section class="product-purchase" aria-label="Encomendar">' +
         '<div class="product-purchase-parameters">' + quantityControl + orderTotal + '</div>' +
@@ -770,6 +771,8 @@ window.addEventListener("storage", async function(event) {
 document.addEventListener("DOMContentLoaded", function() {
   document.getElementById("productCatalogueLink").href = productCatalogUrl();
   document.getElementById("productBrandLink").href = productCatalogUrl();
+  var mobileBack = document.getElementById("productMobileBack");
+  if (mobileBack) mobileBack.href = productCatalogUrl();
   document.addEventListener("keydown", function(event) {
     if (event.key === "Escape" && document.getElementById("productHeaderCart").getAttribute("aria-expanded") === "true") {
       closeProductCartPopup();
