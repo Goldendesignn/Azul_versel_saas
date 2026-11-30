@@ -397,8 +397,7 @@ function renderProductDetail() {
     productMoney(productQuantity * price) + '</strong></div>';
   var addButton = '<button type="button" class="product-cart-add-button" id="productCartAddButton" onclick="addProductToPageCart()"' +
     (isOut ? ' disabled' : '') + '><strong>' + (isOut ? 'Produto esgotado' : 'Adicionar ao carrinho') + '</strong></button>';
-  var purchaseFeedback = '<div class="product-cart-summary" id="productCartSummary" aria-live="polite"></div>' +
-    '<div class="product-form-error" id="productFormError" role="alert"></div>';
+  var purchaseNotice = '<p class="product-form-error product-purchase-notice" id="productFormError" role="alert"></p>';
   var productMeta = '<div class="product-meta-line">' +
     (productItem.code ? '<span>Ref. ' + productEscape(productItem.code) + '</span>' : '') +
     '<span class="' + stockStatus.className + '">' + productEscape(stockStatus.text) + '</span></div>';
@@ -426,12 +425,13 @@ function renderProductDetail() {
       '</div>' +
       '<section class="product-purchase" aria-label="Encomendar">' +
         '<div class="product-purchase-parameters">' + quantityControl + orderTotal + '</div>' +
-        '<div class="product-purchase-actions">' + addButton + whatsappAction + '</div>' + purchaseFeedback + '</section>' +
+        '<div class="product-purchase-actions">' + purchaseNotice + addButton + whatsappAction + '</div>' +
+        '<p class="storefront-visually-hidden" id="productCartStatus" role="status"></p></section>' +
       (description ? '<div class="product-info-panel"><h2>Descrição</h2><p class="product-description">' + description + '</p></div>' : '') +
     '</div>' +
     renderSimilarProducts();
   storefrontObserveImages(container);
-  renderProductCartSummary();
+  renderProductCartState();
 }
 
 function selectProductVariation(label) {
@@ -449,6 +449,7 @@ function changeProductQuantity(delta) {
     var stock = Number(productItem.stock_shop) || 0;
     if (stock > 0) next = Math.min(stock, next);
   }
+  if (next !== productQuantity) setProductFormError("");
   productQuantity = next;
   var qty = document.getElementById("productQuantity");
   var total = document.getElementById("productOrderTotal");
@@ -490,7 +491,14 @@ function addProductToPageCart() {
   }, 0);
   var stock = Math.max(Number(productItem.stock_shop) || 0, 0);
   if (inCart + item.quantity > stock) {
-    setProductFormError("Stock disponível: " + stock + " unidade(s).");
+    var remaining = stock - inCart;
+    var message = "A quantidade escolhida excede o stock disponível.";
+    if (remaining <= 0) {
+      message = stock ? "Já tens o máximo disponível deste artigo no carrinho." : "Este artigo está esgotado.";
+    } else if (productStore && productStore.show_stock) {
+      message = "Podes adicionar mais " + remaining + (remaining === 1 ? " unidade deste artigo." : " unidades deste artigo.");
+    }
+    setProductFormError(message);
     return;
   }
   var existing = productPageCart.find(function(cartItem) {
@@ -509,9 +517,8 @@ function addProductToPageCart() {
   var total = document.getElementById("productOrderTotal");
   if (qty) qty.textContent = "1";
   if (total) total.textContent = productMoney(Number(productItem.sale_price) || 0);
-  setProductFormError("");
   saveProductPageCartToStorage();
-  renderProductCartSummary(true);
+  renderProductCartState(true);
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([item], item.quantity * item.price));
 }
 
@@ -548,8 +555,8 @@ function ensureProductCartPopup() {
 
 function openProductCartPopup() {
   loadProductPageCartFromStorage();
-  renderProductCartPopup();
   var popup = ensureProductCartPopup();
+  renderProductCartState();
   popup.hidden = false;
   popup.inert = false;
   popup.classList.remove("is-closing");
@@ -617,7 +624,7 @@ function changeProductCartItemQty(key, delta) {
     });
   }
   saveProductPageCartToStorage();
-  renderProductCartSummary();
+  renderProductCartState();
 }
 
 function removeProductCartItem(key) {
@@ -625,7 +632,7 @@ function removeProductCartItem(key) {
     return productCartItemKey(row) !== key;
   });
   saveProductPageCartToStorage();
-  renderProductCartSummary();
+  renderProductCartState();
 }
 
 function renderProductCartPopup() {
@@ -674,39 +681,28 @@ function renderProductCartPopup() {
     '<button type="button" class="product-cart-popup-checkout" onclick="goToProductCheckout()">Continuar pedido</button>';
 }
 
-function renderProductCartSummary(justAdded) {
+function renderProductCartState(justAdded) {
   var qty = getProductPageCartQty();
   document.getElementById("productHeaderCartCount").textContent = String(qty);
   if (document.getElementById("productCartPopup")) renderProductCartPopup();
-  var box = document.getElementById("productCartSummary");
-  if (!box) return;
-  if (!productPageCart.length) {
-    box.textContent = "";
-    box.classList.remove("has-item", "just-added");
-    return;
-  }
+  setProductFormError("");
+  if (!justAdded) return;
 
-  box.innerHTML =
-    '<strong>' + qty + (qty === 1 ? ' produto no carrinho' : ' produtos no carrinho') + '</strong>' +
-    '<button type="button" class="product-cart-summary-link" onclick="openProductCartPopup()">Ver carrinho: ' + productMoney(getProductPageCartTotalOnly()) + '</button>';
-  box.classList.add("has-item");
-  box.classList.toggle("just-added", !!justAdded);
-  if (justAdded) {
-    var button = document.getElementById("productCartAddButton");
-    button.classList.add("just-added");
-    clearTimeout(productCartFeedbackTimer);
-    productCartFeedbackTimer = setTimeout(function() {
-      button.classList.remove("just-added");
-      box.classList.remove("just-added");
-    }, 1600);
-  }
+  var status = document.getElementById("productCartStatus");
+  var button = document.getElementById("productCartAddButton");
+  status.textContent = "Adicionado ao carrinho. " + qty + (qty === 1 ? " produto." : " produtos.");
+  button.classList.add("just-added");
+  clearTimeout(productCartFeedbackTimer);
+  productCartFeedbackTimer = setTimeout(function() {
+    button.classList.remove("just-added");
+  }, 1600);
 }
 
 function setProductFormError(message) {
   var error = document.getElementById("productFormError");
   if (!error) return;
   error.textContent = message || "";
-  if (message) error.scrollIntoView({block: "nearest"});
+  if (message) document.getElementById("productCartAddButton").classList.remove("just-added");
 }
 
 async function loadProductPage() {

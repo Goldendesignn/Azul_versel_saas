@@ -511,53 +511,6 @@ textarea {
   box-shadow: none;
 }
 
-.product-cart-summary {
-  min-height: 46px;
-  display: grid;
-  gap: 2px;
-  margin-bottom: 18px;
-  border: 1px dashed var(--border);
-  border-radius: 15px;
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--surface2) 64%, var(--surface));
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.product-cart-summary strong {
-  color: var(--text);
-}
-
-.product-cart-summary-link {
-  width: max-content;
-  max-width: 100%;
-  margin-top: 4px;
-  border: 0;
-  border-radius: 999px;
-  padding: 7px 12px;
-  background: var(--green);
-  color: #fff;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.product-cart-summary.has-item {
-  border-style: solid;
-  border-color: color-mix(in srgb, var(--green) 34%, var(--border));
-  background: color-mix(in srgb, var(--green) 10%, var(--surface));
-}
-
-.product-cart-summary.just-added {
-  animation: productCartAdded .75s ease;
-}
-
-@keyframes productCartAdded {
-  0%, 100% { transform: translateY(0); }
-  35% { transform: translateY(-2px); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 16%, transparent); }
-}
-
 .product-floating-cart {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
