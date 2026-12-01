@@ -99,8 +99,8 @@ function renderShopProductPrice(product) {
   var regular = getShopRegularPrice(product);
   var save = regular - price;
   return '<div class="shop-product-price-row">' +
-    '<span class="shop-product-old-price">' + shopMoney(regular) + '</span>' +
-    '<div class="shop-product-price">' + shopMoney(price) + '</div>' +
+    '<div class="shop-product-price-line"><div class="shop-product-price">' + shopMoney(price) + '</div>' +
+    '<del class="shop-product-old-price">' + shopMoney(regular) + '</del></div>' +
     '<span class="shop-product-save">' + (product.promo_label ? shopEscape(product.promo_label) : 'Poupa ' + shopMoney(save)) + '</span>' +
   '</div>';
 }
@@ -433,14 +433,14 @@ function renderShopProductMedia(product, name, index) {
   var url = media && media.url ? String(media.url).trim() : String(product.photo || "").trim();
   var eager = index === 0 && (shopHasLimitedConnection() || !normalizeShopHeroSlides(shopStore.hero_slides).length);
   if (media && media.type === "video" && url) {
-    return '<div class="shop-product-image" style="aspect-ratio:1/1"><video src="' + shopEscape(url) + '" muted playsinline loop preload="none"></video></div>';
+    return '<div class="shop-product-image"><video src="' + shopEscape(url) + '" muted playsinline loop preload="none"></video></div>';
   }
   if (url) {
-    return '<div class="shop-product-image" style="aspect-ratio:1/1"><img ' + (eager ? 'src="' : 'data-storefront-src="') +
+    return '<div class="shop-product-image"><img ' + (eager ? 'src="' : 'data-storefront-src="') +
       shopEscape(storefrontImageSize(url, "card")) + '" alt="' + name + '" ' +
       (eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" fetchpriority="low"') + ' decoding="async"></div>';
   }
-  return '<div class="shop-product-image" style="aspect-ratio:1/1">' + shopEscape(String(product.name || "A").charAt(0).toUpperCase()) + '</div>';
+  return '<div class="shop-product-image">' + shopEscape(String(product.name || "A").charAt(0).toUpperCase()) + '</div>';
 }
 
 function normalizeShopCategory(value) {

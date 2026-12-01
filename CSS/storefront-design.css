@@ -351,9 +351,22 @@
 .storefront-page .shop-products .shop-view-label { font-size: inherit; }
 .storefront-page .shop-products :is(.shop-promo-badge, .shop-stock-badge) { pointer-events: none; }
 
-.storefront-page .shop-product-image,
-.storefront-page .similar-products-grid .shop-product-image {
+.storefront-page .shop-product-media-wrap {
+  flex: 0 0 auto;
+  aspect-ratio: 1;
+}
+
+.storefront-page .shop-product-image {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
   background: var(--surface2);
+}
+
+.storefront-page .shop-product-image > :is(img, video) {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
 }
 
 .storefront-page .shop-product-card .shop-product-info {
@@ -367,7 +380,7 @@
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  height: auto;
+  height: 2lh;
   font-size: 15px;
   font-weight: 650;
   line-height: 1.26;
@@ -397,6 +410,13 @@
   margin-top: 4px;
   font-size: 15px;
   line-height: 1.2;
+}
+
+.shop-product-price-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
 }
 
 .storefront-page .shop-product-card .shop-product-save {
@@ -950,9 +970,8 @@
 
   .storefront-page .shop-products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
   .storefront-page .shop-products .shop-product-card { border: 0; border-radius: 13px; background: var(--surface2); }
-  .storefront-page .shop-products .shop-product-image { aspect-ratio: 1 / 1; }
   .storefront-page .shop-product-card .shop-product-info { gap: 3px; padding: 8px 9px 5px; }
-  .storefront-page .shop-product-card .shop-product-info strong { min-height: 2lh; max-height: 2lh; font-size: 13px; }
+  .storefront-page .shop-product-card .shop-product-info strong { min-height: 2lh; font-size: 13px; }
   .storefront-page .shop-products .shop-product-info small { display: none; }
   .storefront-page .shop-products .shop-product-price { margin: 2px 0 0; font-size: 14px; }
   .storefront-page .shop-products .shop-product-actions { display: flex; padding: 0 9px 8px; }

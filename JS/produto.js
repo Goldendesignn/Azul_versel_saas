@@ -56,8 +56,8 @@ function renderProductCardPrice(product) {
   }
   var regular = getProductRegularPrice(product);
   return '<div class="shop-product-price-row">' +
-    '<span class="shop-product-old-price">' + productMoney(regular) + '</span>' +
-    '<div class="shop-product-price">' + productMoney(price) + '</div>' +
+    '<div class="shop-product-price-line"><div class="shop-product-price">' + productMoney(price) + '</div>' +
+    '<del class="shop-product-old-price">' + productMoney(regular) + '</del></div>' +
     '<span class="shop-product-save">' + productEscape(product.promo_label || ('Poupa ' + productMoney(regular - price))) + '</span>' +
   '</div>';
 }
