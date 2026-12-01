@@ -962,7 +962,6 @@
   .storefront-page .shop-products .shop-view-label { display: none; }
   .storefront-page .shop-products .shop-add-card-btn {
     z-index: 2;
-    width: auto;
     min-height: 44px;
     padding: 0 12px;
     border: 1px solid var(--border);
