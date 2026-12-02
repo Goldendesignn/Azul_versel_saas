@@ -13119,6 +13119,17 @@ body.approval-locked header {
 .online-finance-pairs dd { margin: 0; white-space: nowrap; font-weight: 700; }
 .online-finance-note { margin: 6px 0; }
 .online-finance-help { margin-top: 8px; font-size: 13px; line-height: 1.5; }
+.online-meta-ads-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.online-meta-ads-head h3 { margin-bottom: 3px; }
+.online-meta-ads-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 10px 0; }
+.online-meta-ads-form label { display: grid; flex: 1 1 180px; gap: 4px; min-width: 0; font-weight: 650; }
+.online-meta-ads-form .form-input { min-height: 44px; width: 100%; margin: 0; }
+.online-meta-ads .online-finance-kpis { margin: 12px 0; }
+.online-meta-ads .online-finance-table small { display: block; color: var(--text2); }
+.online-meta-ads .online-finance-table th:first-child { white-space: normal; min-width: 160px; overflow-wrap: anywhere; }
+.online-meta-ads code { overflow-wrap: anywhere; }
+.online-meta-ads-status-error { color: var(--red); }
+#online-meta-ads-status:empty { display: none; }
 .online-finance-table { max-width: 100%; overflow: auto; }
 .online-finance-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .online-finance-table :is(th, td) { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }

@@ -44,7 +44,7 @@ function renderOnlineFinanceReport(report) {
     ["Pedidos registados", counts(report.orders), counts(report.canceled) + " cancelados"],
     ["Pedidos pagos", counts(report.paid), "Pela data do recebimento"],
     ["Publicidade registada", money(report.ads_spend), "Despesas ligadas como publicidade"],
-    ["CPA observado", ratios[0], "Despesa publicitária por pedido pago atribuído"]
+    ["CPA com despesas registadas", ratios[0], "Despesa publicitária registada por pedido pago atribuído"]
   ];
 
   var categories = [["ads", "Publicidade"], ["delivery", "Entregas"], ["packaging", "Embalagens"], ["other", "Outros"]];
@@ -88,7 +88,7 @@ function renderOnlineFinanceReport(report) {
       '<p class="online-finance-note">Eventos da loja registados com consentimento. ' + activitySource + '</p></section>' +
       '<section class="online-finance-block"><h3>Despesas por tipo</h3><dl class="online-finance-pairs">' + costs + '</dl>' +
       '<p class="online-finance-note">Inclui as despesas que foram ligadas à venda online em Despesas.</p></section></div>' +
-    '<section class="online-finance-block"><h3>Campanhas Meta</h3>' +
+    '<section class="online-finance-block"><h3>Campanhas com despesas registadas</h3>' +
       '<p class="online-finance-note">' + counts(report.paid_with_campaign) + ' pedidos pagos com ID de campanha · ' +
       counts(report.measured_paid) + ' com despesa da campanha registada · ROAS observado ' + ratios[1] + '</p>' +
       (campaignRows ? '<div class="online-finance-table"><table><thead><tr><th>ID</th><th>Publicidade</th><th>Pagos</th>' +
@@ -117,6 +117,7 @@ async function loadOnlineFinance(event) {
   if (!dates[0].value || !dates[1].value) fillOnlineFinancePeriod(30);
   var from = dates[0].value;
   var to = dates[1].value;
+  resetOnlineMetaAds();
   content.hidden = true;
   expense.hidden = true;
   if (to < from || (Date.parse(to) - Date.parse(from)) / 86400000 > 365) {
@@ -133,6 +134,7 @@ async function loadOnlineFinance(event) {
     content.hidden = false;
     status.textContent = "";
     expense.hidden = !canAccessAzulPage("depenses") || !canRunAzulAction("expense:create");
+    loadOnlineMetaAds({ organization: organization, from: from, to: to });
   } catch (error) {
     if (request !== onlineFinanceRequest || organization !== getAzulOrganizationId()) return;
     status.textContent = error.code === "42501" ? "Relatório disponível para o proprietário da organização."
