@@ -1874,23 +1874,30 @@
               <button type="button" class="filter-btn" id="online-meta-ads-sync" onclick="syncOnlineMetaAds()" hidden>Sincronizar Meta</button>
             </div>
             <p class="online-finance-note" id="online-meta-ads-status" role="status"></p>
-            <details class="online-finance-help" id="online-meta-ads-settings" hidden>
+            <details class="online-finance-help online-meta-ads-settings" id="online-meta-ads-settings" hidden>
               <summary id="online-meta-ads-summary">Ligar conta publicitária</summary>
-              <form class="online-meta-ads-form" onsubmit="saveOnlineMetaAds(event)">
-                <label>ID da conta publicitária
-                  <input class="form-input" id="online-meta-ads-account" maxlength="36" autocomplete="off" inputmode="numeric" required>
-                </label>
-                <label>Token da API de Marketing
-                  <input class="form-input" id="online-meta-ads-token" type="password" maxlength="4096" autocomplete="new-password" required>
-                </label>
-                <button type="submit" class="filter-btn" id="online-meta-ads-save">Testar e guardar</button>
-                <button type="button" class="filter-btn ghost" id="online-meta-ads-disconnect" onclick="disconnectOnlineMetaAds()" hidden>Desligar conta</button>
-              </form>
-              <ol>
-                <li>No <a href="https://adsmanager.facebook.com/" target="_blank" rel="noopener noreferrer">Gestor de Anúncios</a>, selecione a conta e copie a parte numérica de <code>act=</code> no endereço.</li>
-                <li>Na sua aplicação Meta, gere um token da API de Marketing com <code>ads_read</code> e acesso à conta publicitária. Use o token de publicidade neste formulário. <a href="https://developers.facebook.com/docs/marketing-api/insights/" target="_blank" rel="noopener noreferrer">Guia da Meta</a></li>
-                <li>Clique em <strong>Testar e guardar</strong>. O Azul verifica o acesso e importa o período selecionado.</li>
-              </ol>
+              <div class="online-meta-ads-setup">
+                <form class="online-meta-ads-form" onsubmit="saveOnlineMetaAds(event)">
+                  <label>ID da conta publicitária
+                    <input class="form-input" id="online-meta-ads-account" maxlength="36" autocomplete="off" inputmode="numeric" required>
+                  </label>
+                  <label>Token da API de Marketing
+                    <input class="form-input" id="online-meta-ads-token" type="password" maxlength="4096" autocomplete="new-password" required>
+                  </label>
+                  <div class="online-meta-ads-actions">
+                    <button type="submit" class="filter-btn" id="online-meta-ads-save">Testar e guardar</button>
+                    <button type="button" class="filter-btn ghost" id="online-meta-ads-disconnect" onclick="disconnectOnlineMetaAds()" hidden>Desligar conta</button>
+                  </div>
+                </form>
+                <aside class="online-meta-ads-guide" aria-labelledby="online-meta-ads-guide-title">
+                  <h4 id="online-meta-ads-guide-title">Como ligar a conta</h4>
+                  <ol>
+                    <li>No <a href="https://adsmanager.facebook.com/" target="_blank" rel="noopener noreferrer">Gestor de Anúncios</a>, selecione a conta e copie a parte numérica de <code>act=</code> no endereço.</li>
+                    <li>Na sua aplicação Meta, gere um token da API de Marketing com <code>ads_read</code> e acesso à conta publicitária. Use o token de publicidade neste formulário. <a href="https://developers.facebook.com/docs/marketing-api/insights/" target="_blank" rel="noopener noreferrer">Guia da Meta</a></li>
+                    <li>Clique em <strong>Testar e guardar</strong>. O Azul verifica o acesso e importa o período selecionado.</li>
+                  </ol>
+                </aside>
+              </div>
             </details>
             <div id="online-meta-ads-report" hidden></div>
           </section>

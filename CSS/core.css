@@ -13119,11 +13119,40 @@ body.approval-locked header {
 .online-finance-pairs dd { margin: 0; white-space: nowrap; font-weight: 700; }
 .online-finance-note { margin: 6px 0; }
 .online-finance-help { margin-top: 8px; font-size: 13px; line-height: 1.5; }
+.online-meta-ads { padding: clamp(16px, 2vw, 22px); }
 .online-meta-ads-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
 .online-meta-ads-head h3 { margin-bottom: 3px; }
-.online-meta-ads-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 10px 0; }
-.online-meta-ads-form label { display: grid; flex: 1 1 180px; gap: 4px; min-width: 0; font-weight: 650; }
+.online-meta-ads-head .online-finance-note { margin: 4px 0 0; }
+.online-meta-ads-settings { margin-top: 12px; border-top: 1px solid var(--border); }
+.online-meta-ads-settings > summary {
+  min-height: 44px;
+  padding-block: 12px;
+  font-weight: 700;
+}
+.online-meta-ads-setup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  align-items: start;
+  gap: 16px 24px;
+  padding-top: 4px;
+}
+.online-meta-ads-form { display: grid; min-width: 0; gap: 12px; }
+.online-meta-ads-form label { display: grid; gap: 5px; min-width: 0; font-weight: 650; }
 .online-meta-ads-form .form-input { min-height: 44px; width: 100%; margin: 0; }
+.online-meta-ads-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.online-meta-ads-guide {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.online-meta-ads-guide h4 { margin: 0 0 8px; font-size: 13px; }
+.online-meta-ads-guide ol { padding-inline-start: 1.35em; }
+.online-meta-ads-guide li { padding-inline-start: .25em; }
+.online-meta-ads-guide li + li { margin-top: 8px; }
+.online-meta-ads-guide a { color: inherit; font-weight: 650; text-underline-offset: .15em; }
 .online-meta-ads .online-finance-kpis { margin: 12px 0; }
 .online-meta-ads .online-finance-table small { display: block; color: var(--text2); }
 .online-meta-ads .online-finance-table th:first-child { white-space: normal; min-width: 160px; overflow-wrap: anywhere; }
@@ -13146,4 +13175,5 @@ body.approval-locked header {
   .online-finance-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .online-finance-kpis > div { padding: 10px; }
   .online-finance-kpis dd { overflow-wrap: anywhere; }
+  .online-meta-ads-actions .filter-btn { flex: 1 1 100%; }
 }
