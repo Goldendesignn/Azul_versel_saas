@@ -465,13 +465,90 @@ function renderSimilarProducts() {
   '</section>';
 }
 
+function formatProductDescription(text) {
+  var blocks = [];
+  var active;
+  text.split("\n").forEach(function(line) {
+    line = line.trim();
+    if (!line) {
+      active = null;
+      return;
+    }
+
+    var bullet = /^[•*–—-]\s+(.+)$/.exec(line);
+    var type = bullet ? "ul" : (line.length <= 72 && line.endsWith(":") ? "h3" : "p");
+    if (!active || type !== active.type || type === "h3") {
+      active = { type: type, lines: [] };
+      blocks.push(active);
+    }
+    active.lines.push(productEscape(bullet ? bullet[1] : line));
+  });
+
+  return blocks.map(function(block) {
+    var content = block.type === "ul" ? "<li>" + block.lines.join("</li><li>") + "</li>" : block.lines.join("<br>");
+    return "<" + block.type + ">" + content + "</" + block.type + ">";
+  }).join("");
+}
+
+function renderProductDescription(description) {
+  if (!description) return "";
+  var excerpt = description.split("\n").slice(0, 8).join("\n");
+  var characters = Array.from(excerpt);
+  if (characters.length > 420) {
+    excerpt = characters.slice(0, 420).join("");
+    var lastSpace = excerpt.search(/\s+\S*$/);
+    if (lastSpace >= 315) excerpt = excerpt.slice(0, lastSpace);
+  }
+  excerpt = excerpt.trimEnd();
+  var long = excerpt !== description;
+  var full = formatProductDescription(description);
+
+  return '<section class="product-description-section" id="detalhes" aria-labelledby="productDescriptionTitle">' +
+    '<h2 id="productDescriptionTitle">Detalhes do produto</h2><div class="product-description">' +
+    (long ? '<div id="productDescriptionExcerpt">' + formatProductDescription(excerpt + "…") + '</div>' : '') +
+    '<div id="productDescriptionFull"' + (long ? ' hidden' : '') + '>' + full + '</div></div>' +
+    (long ? '<button type="button" class="product-description-toggle" id="productDescriptionToggle" aria-expanded="false"' +
+      ' aria-controls="productDescriptionFull" onclick="toggleProductDescription(this)">Ver mais</button>' : '') + '</section>';
+}
+
+function toggleProductDescription(button) {
+  var expanded = button.getAttribute("aria-expanded") === "true";
+  document.getElementById("productDescriptionFull").hidden = expanded;
+  document.getElementById("productDescriptionExcerpt").hidden = !expanded;
+  button.setAttribute("aria-expanded", String(!expanded));
+  button.textContent = expanded ? "Ver mais" : "Ver menos";
+  if (expanded) button.scrollIntoView({ block: "nearest" });
+}
+
+function renderProductOverview(product) {
+  var facts = [["Categoria", product.category], ["Referência", product.code]].filter(function(fact) {
+    return String(fact[1] ?? "").trim();
+  });
+  if (!facts.length) return "";
+  return '<section class="product-overview" id="informacoes" aria-labelledby="productOverviewTitle">' +
+    '<h2 id="productOverviewTitle">Informações gerais</h2><dl>' +
+    facts.map(function(fact) {
+      return '<div><dt>' + fact[0] + '</dt><dd>' + productEscape(String(fact[1])) + '</dd></div>';
+    }).join("") + '</dl></section>';
+}
+
+function updateProductSectionLinks() {
+  var links = Array.from(document.querySelectorAll(".product-section-links a"));
+  var selected = links.find(function(link) { return link.hash === window.location.hash; }) || links[0];
+  links.forEach(function(link) {
+    if (link === selected) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  });
+}
+
 function renderProductDetail() {
   var container = document.getElementById("productDetail");
   if (!container || !productItem) return;
 
   var name = productEscape(productItem.name || "Produto");
   var category = productEscape(productItem.category || "Produto");
-  var description = productEscape(productItem.description || "");
+  var description = renderProductDescription(String(productItem.description || "").replace(/\r\n?/g, "\n").trim());
+  var overview = renderProductOverview(productItem);
   var price = Number(productItem.sale_price) || 0;
   var stock = Number(productItem.stock_shop) || 0;
   var isOut = stock <= 0;
@@ -540,6 +617,7 @@ function renderProductDetail() {
       '<small>Pague quando receber a encomenda.</small></div></div>' : '') + whatsappAction + delivery + '</div>' : '';
   var similar = renderSimilarProducts();
   var sections = (description ? '<a href="#detalhes">Detalhes</a>' : '') +
+    (overview ? '<a href="#informacoes">Informações gerais</a>' : '') +
     (deliveryInfo ? '<a href="#entrega">Entrega e apoio</a>' : '') + (similar ? '<a href="#similares">Produtos similares</a>' : '');
 
   container.innerHTML =
@@ -571,12 +649,13 @@ function renderProductDetail() {
         (isOut ? '' : '<div class="product-purchase-parameters">' + quantityControl + '</div>') +
         '<div class="product-purchase-actions' + (isOut ? ' is-sold-out' : '') + '">' + purchaseNotice + orderTotal + addButton + buyButton + '</div>' +
         '<p class="storefront-visually-hidden" id="productCartStatus" role="status"></p></section>' +
-      (sections ? '<div class="product-info-panel">' +
-        '<nav class="product-section-links" aria-label="Nesta ficha">' + sections + '</nav>' +
-        (description ? '<section id="detalhes"><h2>Detalhes</h2><p class="product-description">' + description + '</p></section>' : '') +
-        '</div>' : '') +
     '</div>' +
+    (sections ? '<div class="product-info-panel">' +
+      '<nav class="product-section-links" aria-label="Nesta ficha">' + sections + '</nav>' +
+      (description || overview ? '<div class="product-info-content">' + description + overview + '</div>' : '') +
+      '</div>' : '') +
     similar;
+  updateProductSectionLinks();
   storefrontObserveImages(container);
   updateProductDelivery(false);
   renderProductCartState();
@@ -895,6 +974,9 @@ async function loadProductPage() {
     renderProductDetail();
     storefrontMeta.activate(productStore, productItem);
     if (choosingSize) focusProductSizes();
+    else if (["#detalhes", "#informacoes", "#entrega", "#similares"].includes(window.location.hash)) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+    }
   } catch (e) {
     if (container) container.innerHTML = '<div class="product-error">' + productEscape(e.message || "Erro ao carregar produto.") + '</div>';
   }
@@ -927,6 +1009,7 @@ document.addEventListener("DOMContentLoaded", function() {
   var mobileBack = document.getElementById("productMobileBack");
   if (mobileBack) mobileBack.href = productReturnUrl();
   var detail = document.getElementById("productDetail");
+  window.addEventListener("hashchange", updateProductSectionLinks);
   bindProductGalleryGesture(detail, ".product-main-image");
   detail.addEventListener("click", function(event) {
     if (event.target.matches(".product-main-image img")) openProductGallery();
