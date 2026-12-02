@@ -1,4 +1,4 @@
-const AZUL_CACHE = "azul-pwa-v170";
+const AZUL_CACHE = "azul-pwa-v171";
 
 const AZUL_STATIC_ASSETS = [
   "/",

@@ -11,7 +11,11 @@ var storefrontMeta = (function() {
   var trackingLink;
   var notice;
   var statsInput;
+  var detailInput;
   var metaInput;
+  var metaPrompt;
+  var preferenceButtons;
+  var editingPreferences;
   var pageProduct;
 
   function loadPixel() {
@@ -164,9 +168,18 @@ var storefrontMeta = (function() {
     }
   }
 
-  function showChoices() {
-    statsInput.checked = window.storefrontAnalytics?.choice() === "yes";
+  function showChoices(editing) {
+    editingPreferences = editing;
+    var statsChoice = window.storefrontAnalytics?.choice();
+    statsInput.checked = statsChoice !== "no";
+    detailInput.checked = statsChoice === "yes";
+    detailInput.disabled = !statsInput.checked;
     metaInput.checked = allowed;
+    statsInput.parentElement.hidden = detailInput.parentElement.hidden = !editing || !window.storefrontAnalytics;
+    metaInput.parentElement.hidden = !editing || !pixelId;
+    metaPrompt.hidden = editing || !pixelId;
+    preferenceButtons[0].textContent = editing ? "Recusar tudo" : "Recusar publicidade";
+    preferenceButtons[1].textContent = editing ? "Guardar escolhas" : "Aceitar publicidade";
   }
 
   function createPreferences() {
@@ -175,12 +188,17 @@ var storefrontMeta = (function() {
     trackingLink.type = "button";
     trackingLink.textContent = "Preferências de privacidade";
     trackingLink.addEventListener("click", function() {
-      showChoices();
-      notice.hidden = !notice.hidden;
+      var close = editingPreferences && !notice.hidden;
+      showChoices(true);
+      notice.hidden = close;
     });
     notice = document.createElement("section");
     notice.className = "storefront-meta-notice";
     notice.setAttribute("aria-label", "Preferências de privacidade");
+    var adsDescription = "Pode partilhar ações de compra, identificadores de anúncio e uma versão protegida do telefone da encomenda.";
+    metaPrompt = document.createElement("p");
+    metaPrompt.textContent = "Autoriza a medição de publicidade da Meta? " + adsDescription;
+    notice.appendChild(metaPrompt);
 
     function option(title, description) {
       var label = document.createElement("label");
@@ -196,19 +214,23 @@ var storefrontMeta = (function() {
       notice.appendChild(label);
       return input;
     }
-    statsInput = option("Estatísticas da loja", "Mede visitas, cliques e a origem do tráfego para a loja, sem partilhar estas estatísticas com a Meta.");
-    metaInput = option("Publicidade Meta", "Pode partilhar ações de compra, identificadores de anúncio e uma versão protegida do telefone da encomenda.");
-    ["Recusar", "Guardar escolhas"].forEach(function(label, index) {
+    statsInput = option("Contadores da loja", "Conta páginas e cliques sem guardar um identificador de visitante.");
+    detailInput = option("Medição detalhada das visitas", "Usa o armazenamento temporário para ligar páginas à mesma visita e associar a origem a encomendas.");
+    statsInput.addEventListener("change", function() { detailInput.disabled = !statsInput.checked; });
+    metaInput = option("Publicidade Meta", adsDescription);
+    preferenceButtons = [false, true].map(function(accept) {
       var button = document.createElement("button");
       button.type = "button";
-      button.textContent = label;
       button.addEventListener("click", function() {
-        window.storefrontAnalytics?.saveChoice(index && statsInput.checked ? "yes" : "no");
-        if (pixelId) setChoice(index && metaInput.checked ? "yes" : "no");
-        showChoices();
+        if (editingPreferences) {
+          var statsChoice = accept && statsInput.checked ? (detailInput.checked ? "yes" : "basic") : "no";
+          window.storefrontAnalytics?.saveChoice(statsChoice);
+        }
+        if (pixelId) setChoice(accept && (!editingPreferences || metaInput.checked) ? "yes" : "no");
         notice.hidden = true;
       });
       notice.appendChild(button);
+      return button;
     });
     document.body.append(trackingLink, notice);
   }
@@ -228,11 +250,9 @@ var storefrontMeta = (function() {
     try { if (id) choice = localStorage.getItem(key); } catch (error) {}
     allowed = !!id && choice === "yes";
     if (!notice) createPreferences();
-    statsInput.parentElement.hidden = !window.storefrontAnalytics;
-    metaInput.parentElement.hidden = !id;
     trackingLink.hidden = !id && !window.storefrontAnalytics;
-    showChoices();
-    notice.hidden = trackingLink.hidden || (!(window.storefrontAnalytics && !window.storefrontAnalytics.choice()) && (!id || !!choice));
+    showChoices(false);
+    notice.hidden = !id || !!choice;
     if (allowed) {
       saveCampaign();
       viewPage();

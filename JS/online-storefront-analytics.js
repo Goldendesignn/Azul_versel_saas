@@ -13,7 +13,8 @@ var onlineStorefrontAnalytics = (function() {
     var number = onlineFinanceNumber.format;
     var totals = report.events || {};
     var cards = [
-      ["Visitas", totals.visit],
+      ["Páginas vistas", totals.page_view],
+      ["Visitas com consentimento", totals.visit],
       ["Vistas de ficha", totals.product_view],
       ["Cliques no catálogo", totals.catalog_click],
       ["Cliques em Adicionar", totals.add_click],
@@ -60,7 +61,7 @@ var onlineStorefrontAnalytics = (function() {
       status.textContent = first
         ? "Primeiro dia de tráfego registado: " + new Intl.DateTimeFormat("pt-AO", { dateStyle: "short", timeZone: "UTC" })
           .format(new Date(first + "T12:00:00Z")) + "."
-        : "As métricas de tráfego aparecem após as primeiras visitas com consentimento.";
+        : "As métricas de tráfego aparecem após as primeiras páginas vistas ou ações na loja.";
       content.innerHTML = render(data);
       var total = Number(data.total_products);
       element("pages").hidden = total <= pageSize;
