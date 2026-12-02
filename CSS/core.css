@@ -13159,6 +13159,25 @@ body.approval-locked header {
 .online-meta-ads code { overflow-wrap: anywhere; }
 .online-meta-ads-status-error { color: var(--red); }
 #online-meta-ads-status:empty { display: none; }
+.online-storefront-analytics-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 12px 0;
+}
+.online-storefront-analytics-filters label { display: grid; flex: 0 1 260px; min-width: 0; gap: 4px; font-weight: 650; }
+.online-storefront-analytics-filters .form-input { min-width: 0; width: 100%; min-height: 44px; margin: 0; }
+.online-storefront-analytics .online-finance-table th:first-child { white-space: normal; min-width: 175px; overflow-wrap: anywhere; }
+.online-storefront-analytics-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 10px 0;
+}
+#online-analytics-status:empty { display: none; }
+.online-storefront-analytics .online-finance-help p { margin-top: 8px; max-width: 75ch; overflow-wrap: anywhere; }
 .online-finance-table { max-width: 100%; overflow: auto; }
 .online-finance-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .online-finance-table :is(th, td) { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }

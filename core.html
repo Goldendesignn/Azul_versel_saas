@@ -1901,6 +1901,48 @@
             </details>
             <div id="online-meta-ads-report" hidden></div>
           </section>
+          <details class="online-finance-block online-storefront-analytics" id="online-storefront-analytics" hidden>
+            <summary>Tráfego e desempenho por produto</summary>
+            <div class="online-storefront-analytics-filters">
+              <label>Origem
+                <select class="form-input" id="online-analytics-source">
+                  <option value="">Todas as origens</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="meta">Meta sem plataforma identificada</option>
+                  <option value="search">Motores de pesquisa</option>
+                  <option value="direct">Direta</option>
+                  <option value="other">Outras origens</option>
+                  <option value="unknown">Encomendas sem origem identificada</option>
+                </select>
+              </label>
+              <label>Ordenar por
+                <select class="form-input" id="online-analytics-sort">
+                  <option value="catalog_clicks">Cliques no catálogo</option>
+                  <option value="entries">Entradas na ficha</option>
+                  <option value="views">Vistas de produto</option>
+                  <option value="cart_adds">Adições ao carrinho</option>
+                  <option value="whatsapp">Cliques WhatsApp na ficha</option>
+                  <option value="orders">Encomendas</option>
+                  <option value="paid">Encomendas pagas</option>
+                </select>
+              </label>
+            </div>
+            <p class="online-finance-note" id="online-analytics-status" role="status"></p>
+            <div id="online-analytics-report"></div>
+            <nav class="online-storefront-analytics-pages" id="online-analytics-pages" aria-label="Páginas de produtos" hidden>
+              <button type="button" class="filter-btn ghost" id="online-analytics-prev">Anterior</button>
+              <span id="online-analytics-range"></span>
+              <button type="button" class="filter-btn ghost" id="online-analytics-next">Seguinte</button>
+            </nav>
+            <details class="online-finance-help">
+              <summary>Como são contados os dados</summary>
+              <p>O tráfego é contado com o consentimento do visitante para as estatísticas da loja. Uma entrada na ficha significa que a primeira página medida da visita foi esse produto, por exemplo, através de um anúncio ou de um link partilhado.</p>
+              <p>A origem usa o link ou a referência do navegador. Para identificar links partilhados no WhatsApp, use <code>utm_source=whatsapp</code>. Links sem origem disponível contam como tráfego direto.</p>
+              <p>As encomendas são contadas pela data do pedido e as pagas pela data do recebimento em Angola. Cada encomenda pode incluir vários produtos. A origem é registada no momento da encomenda com consentimento.</p>
+            </details>
+          </details>
           <div id="online-finance-report" hidden></div>
         </section>
       </div>
@@ -3855,6 +3897,7 @@
 <script src="JS/core.js"></script>
 <script src="JS/online-finance.js"></script>
 <script src="JS/online-meta-ads.js"></script>
+<script src="JS/online-storefront-analytics.js"></script>
 <script src="JS/offline.js"></script>
 <script src="JS/pwa.js"></script>
 </body>

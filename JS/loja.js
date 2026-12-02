@@ -826,7 +826,7 @@ function renderShopProducts(append, startIndex) {
         renderShopProductPrice(product) +
       '</div>' +
       '<div class="shop-product-actions">' +
-        '<a class="shop-view-btn" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label">Ver produto <span aria-hidden="true">&rarr;</span></span></a>' +
+        '<a class="shop-view-btn" data-product-id="' + id + '" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label">Ver produto <span aria-hidden="true">&rarr;</span></span></a>' +
         '<button type="button" class="shop-add-card-btn" onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' + (isOut ? 'Esgotado' : 'Adicionar') + '</button>' +
       '</div>' +
     '</article>';
@@ -947,7 +947,9 @@ function addShopProduct(id) {
   if (shopOrderPending) return;
   var product = findShopProduct(id);
   if (!product) return;
-  if (storefrontVariations(product).length) {
+  var needsSize = storefrontVariations(product).length > 0;
+  window.storefrontAnalytics?.track("add_click", id, needsSize);
+  if (needsSize) {
     saveShopBrowseState();
     window.location.href = shopProductUrl(id) + "#tamanhos";
     return;
@@ -989,6 +991,7 @@ function addShopProduct(id) {
   renderShopCart();
   flashShopCartSummary();
   document.getElementById("shopCartFeedback").textContent = product.name + " adicionado ao carrinho.";
+  window.storefrontAnalytics?.track("cart_add", product.id);
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([
     { id: product.id, qty: qty, price: product.sale_price }
   ], Number(product.sale_price) * qty));
@@ -1216,9 +1219,18 @@ async function submitShopCheckout(event) {
     var attribution = storefrontMeta.attribution();
     var data;
     if (shopStore.storefront_preferences) {
-      data = await storefrontRpc("submit_storefront_order", Object.assign({
+      var checkout = Object.assign({
         p_delivery: attempt.delivery || delivery, p_attribution: attribution || null
-      }, args), timeout.signal);
+      }, args);
+      var source = window.storefrontAnalytics?.checkoutSource();
+      if (source) {
+        try {
+          data = await storefrontRpc("submit_storefront_order_with_source", Object.assign({ p_source: source }, checkout), timeout.signal);
+        } catch (error) {
+          if (error.code !== "PGRST202") throw error;
+        }
+      }
+      if (!data) data = await storefrontRpc("submit_storefront_order", checkout, timeout.signal);
     } else if (attribution) {
       try {
         data = await storefrontRpc("submit_online_order_with_meta", Object.assign({ p_attribution: attribution }, args), timeout.signal);
@@ -1253,6 +1265,7 @@ async function submitShopCheckout(event) {
     var orderData = storefrontMeta.commerce(contents, order.total);
     storefrontMeta.track("OrderPlaced", orderData, String(order.id), true);
     document.getElementById("shopOrderWhatsApp").onclick = function() {
+      window.storefrontAnalytics?.track("whatsapp_order", null, true);
       storefrontMeta.track("WhatsAppClick", orderData, String(order.id), true);
     };
   } catch (error) {
@@ -1319,6 +1332,9 @@ document.addEventListener("DOMContentLoaded", function() {
     checkout.addEventListener("focusin", trackShopCheckoutStart);
     checkout.addEventListener("input", saveShopCheckoutDraft);
     checkout.addEventListener("submit", submitShopCheckout);
+    document.getElementById("shopWhatsappBtn").addEventListener("click", function() {
+      window.storefrontAnalytics?.track("checkout_click");
+    });
   }
   var cart = document.getElementById("shopCart");
   cart.addEventListener("click", function(event) {
@@ -1326,7 +1342,10 @@ document.addEventListener("DOMContentLoaded", function() {
   });
   bindShopSearchInput();
   document.getElementById("shopProducts").addEventListener("click", function(event) {
-    if (event.target.closest("a.shop-view-btn")) saveShopBrowseState();
+    var link = event.target.closest("a.shop-view-btn");
+    if (!link) return;
+    window.storefrontAnalytics?.track("catalog_click", link.dataset.productId, true);
+    saveShopBrowseState();
   });
   window.addEventListener("pageshow", function(event) {
     if (event.persisted) {

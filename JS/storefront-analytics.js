@@ -1,0 +1,138 @@
+var storefrontAnalytics = (function() {
+  var idleTime = 30 * 60 * 1000;
+  var organization;
+  var pageProduct;
+  var allowed = false;
+  var visit;
+  var pending = [];
+  var timer;
+  var sentView = false;
+  var entry;
+
+  function key() { return "azul_storefront_stats:" + organization; }
+
+  function choice() {
+    try { return localStorage.getItem(key()); } catch (error) { return null; }
+  }
+
+  function sourceFor(value) {
+    var source = String(value || "").trim().toLowerCase();
+    if (/^(fb|facebook)([_ -](ads?|paid|organic))?$/.test(source)) return "facebook";
+    if (/^(ig|instagram)([_ -](ads?|paid|organic))?$/.test(source)) return "instagram";
+    if (/^(wa|whatsapp)([_ -](ads?|paid|organic))?$/.test(source)) return "whatsapp";
+    if (/^(google|bing|duckduckgo)([_ -](ads?|paid|organic))?$/.test(source)) return "search";
+    if (source === "meta") return "meta";
+    return source ? "other" : null;
+  }
+
+  function landingSource() {
+    var query = new URLSearchParams(location.search);
+    var tagged = sourceFor(query.get("utm_source"));
+    if (tagged) return { source: tagged, external: true };
+    if (document.referrer) {
+      try {
+        var referrer = new URL(document.referrer);
+        if (referrer.origin !== location.origin) {
+          var host = referrer.hostname.toLowerCase();
+          if (/(^|\.)facebook\.com$|^fb\.me$/.test(host)) return { source: "facebook", external: true };
+          if (/(^|\.)instagram\.com$/.test(host)) return { source: "instagram", external: true };
+          if (/(^|\.)whatsapp\.com$|^wa\.me$/.test(host)) return { source: "whatsapp", external: true };
+          if (/(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com)$/.test(host)) return { source: "search", external: true };
+          return { source: query.has("fbclid") ? "meta" : "other", external: true };
+        }
+      } catch (error) {}
+    }
+    return { source: query.has("fbclid") ? "meta" : "direct", external: query.has("fbclid") };
+  }
+
+  function flush() {
+    clearTimeout(timer);
+    if (!pending.length || !allowed) return;
+    var events = pending.splice(0, 20);
+    storefrontRpc("record_storefront_analytics", {
+      p_org_id: organization, p_visit_id: visit.id, p_source: visit.source, p_consent: true, p_events: events
+    }, undefined, true).catch(function() {});
+    if (pending.length) timer = setTimeout(flush, 0);
+  }
+
+  function enqueue(kind, product) {
+    pending.push({ id: kind === "visit" ? visit.id : crypto.randomUUID(), kind: kind, product: product || null });
+    if (pending.length >= 20) flush();
+    else if (pending.length === 1) timer = setTimeout(flush, 1200);
+  }
+
+  function touchVisit() {
+    var now = Date.now();
+    var landing = entry || (entry = landingSource());
+    var previous = visit;
+    if (!previous) {
+      try { previous = JSON.parse(sessionStorage.getItem(key()) || "null"); } catch (error) {}
+    }
+    var returning = previous && previous.id && previous.at > now - idleTime &&
+      (visit || !landing.external || landing.source === previous.source);
+    if (!returning) {
+      flush();
+      visit = { id: crypto.randomUUID(), source: landing.source, at: now };
+      enqueue("visit");
+      if (pageProduct) enqueue("product_entry", pageProduct);
+    } else {
+      visit = previous;
+      visit.at = now;
+    }
+    try { sessionStorage.setItem(key(), JSON.stringify(visit)); } catch (error) {}
+    return visit;
+  }
+
+  function track(kind, product, immediate) {
+    if (!allowed || !globalThis.crypto?.randomUUID) return;
+    touchVisit();
+    enqueue(kind, product);
+    if (immediate) flush();
+  }
+
+  function measurePage() {
+    if (!allowed || sentView || !globalThis.crypto?.randomUUID) return;
+    sentView = true;
+    touchVisit();
+    if (pageProduct) enqueue("product_view", pageProduct);
+  }
+
+  function activate(org, product) {
+    if (organization !== org) {
+      flush();
+      organization = org;
+      allowed = choice() === "yes";
+      visit = null;
+      sentView = false;
+      entry = null;
+    }
+    pageProduct = product || null;
+    measurePage();
+  }
+
+  function saveChoice(value) {
+    allowed = value === "yes";
+    try {
+      localStorage.setItem(key(), value);
+      if (!allowed) sessionStorage.removeItem(key());
+    } catch (error) {}
+    if (allowed) measurePage();
+    else {
+      clearTimeout(timer);
+      pending = [];
+      visit = null;
+      sentView = false;
+    }
+  }
+
+  function checkoutSource() {
+    return allowed && globalThis.crypto?.randomUUID ? touchVisit().source : null;
+  }
+
+  document.addEventListener("visibilitychange", function() {
+    if (document.visibilityState === "hidden") flush();
+  });
+  window.addEventListener("pagehide", flush);
+
+  return { activate: activate, choice: choice, saveChoice: saveChoice, track: track, checkoutSource: checkoutSource };
+})();

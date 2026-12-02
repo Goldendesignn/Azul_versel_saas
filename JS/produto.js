@@ -264,6 +264,7 @@ function updateProductWhatsAppLink() {
 
 function trackProductWhatsAppClick() {
   if (!productItem) return;
+  window.storefrontAnalytics?.track("whatsapp_product", productItem.id, true);
   storefrontMeta.track("WhatsAppClick", {
     content_type: "product",
     content_ids: [String(productItem.id)],
@@ -619,6 +620,7 @@ function validateProductChoiceForCart() {
 }
 
 function addProductToPageCart() {
+  if (productItem) window.storefrontAnalytics?.track("add_click", productItem.id);
   if (!validateProductChoiceForCart()) return;
 
   loadProductPageCartFromStorage();
@@ -657,6 +659,7 @@ function addProductToPageCart() {
   updateProductDelivery(false);
   saveProductPageCartToStorage();
   renderProductCartState(true);
+  window.storefrontAnalytics?.track("cart_add", item.product_id);
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([item], item.quantity * item.price));
 }
 

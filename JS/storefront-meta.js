@@ -10,6 +10,8 @@ var storefrontMeta = (function() {
   var productViews = new Set();
   var trackingLink;
   var notice;
+  var statsInput;
+  var metaInput;
   var pageProduct;
 
   function loadPixel() {
@@ -160,50 +162,77 @@ var storefrontMeta = (function() {
         sessionStorage.removeItem(preferenceKey + ":session");
       } catch (error) {}
     }
-    notice.hidden = true;
+  }
+
+  function showChoices() {
+    statsInput.checked = window.storefrontAnalytics?.choice() === "yes";
+    metaInput.checked = allowed;
+  }
+
+  function createPreferences() {
+    trackingLink = document.createElement("button");
+    trackingLink.className = "storefront-meta-preferences";
+    trackingLink.type = "button";
+    trackingLink.textContent = "Preferências de privacidade";
+    trackingLink.addEventListener("click", function() {
+      showChoices();
+      notice.hidden = !notice.hidden;
+    });
+    notice = document.createElement("section");
+    notice.className = "storefront-meta-notice";
+    notice.setAttribute("aria-label", "Preferências de privacidade");
+
+    function option(title, description) {
+      var label = document.createElement("label");
+      var input = document.createElement("input");
+      input.type = "checkbox";
+      var copy = document.createElement("span");
+      var name = document.createElement("strong");
+      name.textContent = title;
+      var details = document.createElement("small");
+      details.textContent = description;
+      copy.append(name, details);
+      label.append(input, copy);
+      notice.appendChild(label);
+      return input;
+    }
+    statsInput = option("Estatísticas da loja", "Mede visitas, cliques e a origem do tráfego para a loja, sem partilhar estas estatísticas com a Meta.");
+    metaInput = option("Publicidade Meta", "Pode partilhar ações de compra, identificadores de anúncio e uma versão protegida do telefone da encomenda.");
+    ["Recusar", "Guardar escolhas"].forEach(function(label, index) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", function() {
+        window.storefrontAnalytics?.saveChoice(index && statsInput.checked ? "yes" : "no");
+        if (pixelId) setChoice(index && metaInput.checked ? "yes" : "no");
+        showChoices();
+        notice.hidden = true;
+      });
+      notice.appendChild(button);
+    });
+    document.body.append(trackingLink, notice);
   }
 
   function activate(store, product) {
+    if (!store.organization_id) return;
     var id = String(store.facebook_pixel_id || "").trim();
-    if (!/^[0-9]{5,32}$/.test(id) || !store.organization_id) {
-      if (allowed) window.fbq("consent", "revoke");
-      allowed = false;
-      pixelId = "";
-      if (notice) notice.hidden = trackingLink.hidden = true;
-      return;
-    }
+    if (!/^[0-9]{5,32}$/.test(id)) id = "";
     pageProduct = product || null;
+    window.storefrontAnalytics?.activate(store.organization_id, product && product.id);
     var key = "azul_meta_consent:" + store.organization_id + ":" + id;
-    if (pixelId === id && preferenceKey === key) return;
+    if (preferenceKey === key) return;
     pixelId = id;
     organizationId = store.organization_id;
     preferenceKey = key;
     var choice;
-    try { choice = localStorage.getItem(key); } catch (error) {}
-    allowed = choice === "yes";
-    if (!notice) {
-      trackingLink = document.createElement("button");
-      trackingLink.className = "storefront-meta-preferences";
-      trackingLink.type = "button";
-      trackingLink.textContent = "Preferências de publicidade";
-      trackingLink.addEventListener("click", function() { notice.hidden = !notice.hidden; });
-      notice = document.createElement("section");
-      notice.className = "storefront-meta-notice";
-      notice.setAttribute("aria-label", "Preferências de publicidade");
-      var summary = document.createElement("p");
-      summary.textContent = "Autoriza a medição de anúncios da Meta? Podemos partilhar ações de compra, identificadores de anúncio e uma versão protegida do telefone da encomenda.";
-      notice.appendChild(summary);
-      ["Recusar", "Aceitar"].forEach(function(label, index) {
-        var button = document.createElement("button");
-        button.type = "button";
-        button.textContent = label;
-        button.addEventListener("click", function() { setChoice(index ? "yes" : "no"); });
-        notice.appendChild(button);
-      });
-      document.body.append(trackingLink, notice);
-    }
-    trackingLink.hidden = false;
-    notice.hidden = choice === "yes" || choice === "no";
+    try { if (id) choice = localStorage.getItem(key); } catch (error) {}
+    allowed = !!id && choice === "yes";
+    if (!notice) createPreferences();
+    statsInput.parentElement.hidden = !window.storefrontAnalytics;
+    metaInput.parentElement.hidden = !id;
+    trackingLink.hidden = !id && !window.storefrontAnalytics;
+    showChoices();
+    notice.hidden = trackingLink.hidden || (!(window.storefrontAnalytics && !window.storefrontAnalytics.choice()) && (!id || !!choice));
     if (allowed) {
       saveCampaign();
       viewPage();

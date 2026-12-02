@@ -81,11 +81,11 @@ function renderOnlineFinanceReport(report) {
     : "As vistas e adições surgem à medida que os primeiros eventos são registados.";
 
   return '<dl class="online-finance-kpis">' + cards + '</dl>' +
-    '<div class="online-finance-split"><section class="online-finance-block"><h3>Atividade da loja</h3>' +
+    '<div class="online-finance-split"><section class="online-finance-block"><h3>Atividade medida pelo Pixel Meta</h3>' +
       '<dl class="online-finance-pairs"><div><dt>Vistas de produto</dt><dd>' + counts(report.product_views) + '</dd></div>' +
       '<div><dt>Adições ao carrinho</dt><dd>' + counts(report.cart_adds) + '</dd></div>' +
       '<div><dt>Cliques WhatsApp na ficha</dt><dd>' + counts(report.whatsapp_clicks) + '</dd></div></dl>' +
-      '<p class="online-finance-note">Eventos da loja registados com consentimento. ' + activitySource + '</p></section>' +
+      '<p class="online-finance-note">Eventos registados com consentimento de publicidade. ' + activitySource + '</p></section>' +
       '<section class="online-finance-block"><h3>Despesas por tipo</h3><dl class="online-finance-pairs">' + costs + '</dl>' +
       '<p class="online-finance-note">Inclui as despesas que foram ligadas à venda online em Despesas.</p></section></div>' +
     '<section class="online-finance-block"><h3>Campanhas com despesas registadas</h3>' +
@@ -118,6 +118,7 @@ async function loadOnlineFinance(event) {
   var from = dates[0].value;
   var to = dates[1].value;
   resetOnlineMetaAds();
+  window.onlineStorefrontAnalytics?.reset();
   content.hidden = true;
   expense.hidden = true;
   if (to < from || (Date.parse(to) - Date.parse(from)) / 86400000 > 365) {
@@ -135,6 +136,7 @@ async function loadOnlineFinance(event) {
     status.textContent = "";
     expense.hidden = !canAccessAzulPage("depenses") || !canRunAzulAction("expense:create");
     loadOnlineMetaAds({ organization: organization, from: from, to: to });
+    window.onlineStorefrontAnalytics?.setPeriod({ organization: organization, from: from, to: to });
   } catch (error) {
     if (request !== onlineFinanceRequest || organization !== getAzulOrganizationId()) return;
     status.textContent = error.code === "42501" ? "Relatório disponível para o proprietário da organização."
