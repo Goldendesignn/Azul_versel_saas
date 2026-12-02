@@ -1,5 +1,5 @@
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = require("../JS/supabase.js");
-const { storefrontVariations } = require("../JS/storefront.js");
+const { storefrontVariations, storefrontCatalogueMainMedia, storefrontProductMediaRows } = require("../JS/storefront.js");
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -46,6 +46,12 @@ module.exports = async function storefrontData(req, res) {
   }
 
   const item = product && data.products?.find(row => row.id === product);
+  const lead = product ? item : data.products?.[0];
+  if (lead) {
+    const media = product ? storefrontProductMediaRows(lead)[0] : storefrontCatalogueMainMedia(lead);
+    const image = media?.type === "video" ? "" : (media?.url || lead.photo || "");
+    if (/^\/api\/storefront-image\?[\x21-\x7e]{1,300}$/.test(image)) res.setHeader("X-Azul-Lead-Image", image);
+  }
   if (req.method === "GET" && data.ok && fresh === null && (!product || storefrontVariations(item).length)) {
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
     res.setHeader("Vercel-CDN-Cache-Control", "public, max-age=15");

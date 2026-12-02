@@ -415,15 +415,18 @@ function setShopDeliveryZones(zones) {
 function getShopDeliveryQuote() {
   var area = getShopInputValue("shopCustomerArea");
   var zone = storefrontDeliveryZone(shopDeliveryZones, area);
-  return { area: area, fee: zone ? zone.fee : null };
+  return { area: area, fee: zone ? zone.fee : null, eta: zone ? zone.eta : "" };
 }
 
 function updateShopDeliveryTotals() {
   var subtotal = getShopCartTotal();
-  var fee = getShopDeliveryQuote().fee;
+  var quote = getShopDeliveryQuote();
+  var fee = quote.fee;
   document.getElementById("shopItemsTotal").textContent = shopMoney(subtotal);
   document.getElementById("shopItemsLine").hidden = fee == null;
   document.getElementById("shopDeliveryFee").textContent = fee == null ? "A confirmar" : (fee === 0 ? "Grátis" : shopMoney(fee));
+  var eta = document.getElementById("shopDeliveryEta");
+  if (eta) eta.textContent = quote.eta || "A confirmar";
   document.getElementById("shopPayableLabel").textContent = fee == null ? "Subtotal dos produtos" : "Total a pagar na entrega";
   document.getElementById("shopPayableTotal").textContent = shopMoney(subtotal + (fee || 0));
 }
@@ -485,12 +488,7 @@ function getShopStockStatus(product) {
 }
 
 function getShopProductMainMedia(product) {
-  var rows = Array.isArray(product && product.online_media) ? product.online_media : [];
-  return rows.find(function(item) {
-    return item && item.is_main && item.type === "image";
-  }) || rows.find(function(item) {
-    return item && item.type === "image";
-  }) || rows[0] || null;
+  return storefrontCatalogueMainMedia(product);
 }
 
 function getShopProductCartPhoto(product) {
@@ -503,7 +501,7 @@ function renderShopProductMedia(product, name, index) {
   var url = media && media.url ? String(media.url).trim() : String(product.photo || "").trim();
   var limited = shopHasLimitedConnection();
   var eager = index < (limited ? 1 : 2);
-  var size = limited || window.matchMedia("(max-width: 460px)").matches ? "card_small" : "card";
+  var size = window.azulStorefrontImageSize || (limited || window.matchMedia("(max-width: 460px)").matches ? "card_small" : "card");
   if (media && media.type === "video" && url) {
     return '<div class="shop-product-image"><video src="' + shopEscape(url) + '" muted playsinline loop preload="none"></video></div>';
   }
@@ -725,7 +723,7 @@ function applyShopPayload(data, filter) {
   if (!shopCartOpenedFromUrl && shopParam("cart") === "open") {
     shopCartOpenedFromUrl = true;
     openShopCart();
-    if (shopCart.length && shopParam("checkout") === "1") document.getElementById("shopCustomerName").focus();
+    if (shopCart.length && shopParam("checkout") === "1") document.getElementById("shopCustomerArea").focus();
   }
 }
 
@@ -1134,6 +1132,11 @@ async function getShopRequest(org, customer, items, delivery) {
 
   if (!attempt || attempt.fingerprint !== fingerprint) {
     attempt = { fingerprint: fingerprint, id: crypto.randomUUID(), delivery: delivery };
+  }
+  if (!attempt.trackingKey) {
+    attempt.trackingKey = Array.from(crypto.getRandomValues(new Uint8Array(32)), function(byte) {
+      return byte.toString(16).padStart(2, "0");
+    }).join("");
     try {
       sessionStorage.setItem(key, JSON.stringify(attempt));
     } catch (e) {}
@@ -1174,14 +1177,24 @@ function showShopCartChanges(changes) {
   setShopFormError(messages.join(" "));
 }
 
-function showShopOrder(order, phone) {
+function showShopOrder(order, phone, trackingKey) {
   var confirmation = document.getElementById("shopOrderConfirmation");
   var receipt = document.getElementById("shopOrderReceipt");
   var link = document.getElementById("shopOrderWhatsApp");
   receipt.textContent = "Encomenda " + order.order_number + " registada. " +
     (order.payable_total != null ? "Total a pagar na entrega: " + shopMoney(order.payable_total) + "." :
-      "Produtos: " + shopMoney(order.total) + ". Entrega a confirmar.") + " Envie a encomenda à loja pelo WhatsApp.";
-  link.href = "https://wa.me/" + phone + "?text=" + encodeURIComponent(order.whatsapp_message);
+      "Produtos: " + shopMoney(order.total) + ". Entrega a confirmar.") +
+    (order.delivery_eta ? " Prazo estimado: " + order.delivery_eta + "." : "") + " Envie a encomenda à loja pelo WhatsApp.";
+  var trackingUrl = order.tracking_available === true && /^[0-9a-f]{64}$/.test(trackingKey || "")
+    ? new URL("/acompanhar.html#" + trackingKey, location.origin).href : "";
+  var trackingLink = document.getElementById("shopOrderTracking");
+  if (trackingLink) {
+    trackingLink.hidden = !trackingUrl;
+    if (trackingUrl) trackingLink.href = trackingUrl;
+    else trackingLink.removeAttribute("href");
+  }
+  link.href = "https://wa.me/" + phone + "?text=" + encodeURIComponent(order.whatsapp_message +
+    (trackingUrl ? "\n\nAcompanhar encomenda: " + trackingUrl : ""));
   confirmation.hidden = false;
   receipt.focus();
 }
@@ -1235,7 +1248,14 @@ async function submitShopCheckout(event) {
         p_delivery: attempt.delivery || delivery, p_attribution: attribution || null
       }, args);
       var source = window.storefrontAnalytics?.checkoutSource();
-      if (source) {
+      try {
+        data = await storefrontRpc("submit_storefront_order_tracked", Object.assign({
+          p_source: source || null, p_tracking_key: attempt.trackingKey
+        }, checkout), timeout.signal);
+      } catch (error) {
+        if (error.code !== "PGRST202") throw error;
+      }
+      if (!data && source) {
         try {
           data = await storefrontRpc("submit_storefront_order_with_source", Object.assign({ p_source: source }, checkout), timeout.signal);
         } catch (error) {
@@ -1264,7 +1284,7 @@ async function submitShopCheckout(event) {
     }
 
     var order = data.order;
-    showShopOrder(order, phone);
+    showShopOrder(order, phone, attempt.trackingKey);
     shopCart = [];
     shopCheckoutTracked = false;
     renderShopCart();

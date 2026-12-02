@@ -42,6 +42,29 @@ function storefrontDiscountLabel(price, regular) {
   return discount > 0 ? "−" + discount + "%" : "Promo";
 }
 
+function formatStorefrontDescription(text, escape) {
+  var blocks = [];
+  var active;
+  text.split("\n").forEach(function(line) {
+    line = line.trim();
+    if (!line) {
+      active = null;
+      return;
+    }
+    var bullet = /^[•*–—-]\s+(.+)$/.exec(line);
+    var type = bullet ? "ul" : (line.length <= 72 && line.endsWith(":") ? "h3" : "p");
+    if (!active || type !== active.type || type === "h3") {
+      active = { type: type, lines: [] };
+      blocks.push(active);
+    }
+    active.lines.push(escape(bullet ? bullet[1] : line));
+  });
+  return blocks.map(function(block) {
+    var content = block.type === "ul" ? "<li>" + block.lines.join("</li><li>") + "</li>" : block.lines.join("<br>");
+    return "<" + block.type + ">" + content + "</" + block.type + ">";
+  }).join("");
+}
+
 async function storefrontRpc(name, args, signal, keepalive) {
   var response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",
@@ -63,6 +86,36 @@ function storefrontImageSize(url, size) {
   return url.indexOf("/api/storefront-image?") === 0 ? url + "&size=" + size : url;
 }
 
+function storefrontCatalogueMainMedia(product) {
+  var rows = Array.isArray(product?.online_media) ? product.online_media : [];
+  return rows.find(function(item) {
+    return item && item.is_main && item.type === "image";
+  }) || rows.find(function(item) {
+    return item && item.type === "image";
+  }) || rows[0] || null;
+}
+
+function storefrontProductMediaRows(product) {
+  var rows = Array.isArray(product?.online_media) ? product.online_media : [];
+  rows = rows.map(function(row, index) {
+    return {
+      url: String(row.url || row.media_url || "").trim(),
+      type: row.type === "video" || row.media_type === "video" ? "video" : "image",
+      is_main: !!row.is_main,
+      sort_order: Number(row.sort_order || index) || 0
+    };
+  }).filter(function(row) {
+    return !!row.url;
+  }).sort(function(a, b) {
+    if (a.is_main !== b.is_main) return a.is_main ? -1 : 1;
+    return a.sort_order - b.sort_order;
+  });
+  if (!rows.length && product?.photo) {
+    rows.push({ url: String(product.photo), type: "image", is_main: true, sort_order: 0 });
+  }
+  return rows;
+}
+
 function storefrontCartThumbnail(url) {
   url = String(url || "").trim();
   return url.length <= 2000 && /^(https?:\/\/|\/(?!\/))/i.test(url) ? storefrontImageSize(url, "thumb") : "";
@@ -74,7 +127,11 @@ function storefrontDeliveryZones(preferences) {
   return zones.filter(function(zone) {
     return zone && typeof zone.name === "string" && zone.name.trim() && zone.name.length <= 100;
   }).slice(0, 40).map(function(zone) {
-    return { name: zone.name.trim(), fee: typeof zone.fee === "number" && zone.fee >= 0 && zone.fee <= 1000000000 ? zone.fee : null };
+    return {
+      name: zone.name.trim(),
+      fee: typeof zone.fee === "number" && zone.fee >= 0 && zone.fee <= 1000000000 ? zone.fee : null,
+      eta: typeof zone.eta === "string" ? zone.eta.trim().slice(0, 80) : ""
+    };
   });
 }
 
@@ -173,5 +230,5 @@ function clearStorefrontCache(org, slug) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { storefrontVariations };
+  module.exports = { storefrontVariations, storefrontCatalogueMainMedia, storefrontProductMediaRows };
 }

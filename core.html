@@ -1688,9 +1688,9 @@
 
               <details class="form-group online-wide online-store-preferences">
                 <summary>Entregas e guias de tamanhos</summary>
-                <label class="form-label" for="online-delivery-zones">Bairros e tarifas de entrega (Kz)</label>
-                <textarea class="form-input" id="online-delivery-zones" rows="4" maxlength="4400" placeholder="Talatona | 1500&#10;Benfica | 2000"></textarea>
-                <small class="online-field-help">Um bairro por linha, seguido de | e do valor. Use 0 para entrega grátis. Deixe o valor em branco para confirmar pelo WhatsApp.</small>
+                <label class="form-label" for="online-delivery-zones">Bairros, tarifas (Kz) e prazos de entrega</label>
+                <textarea class="form-input" id="online-delivery-zones" rows="4" maxlength="8400" placeholder="Talatona | 1500 | 1 a 2 dias&#10;Benfica | 0 | No mesmo dia"></textarea>
+                <small class="online-field-help">Use bairro | tarifa | prazo, um por linha. Use 0 para entrega grátis. Deixe tarifa ou prazo em branco quando precisarem de confirmação.</small>
                 <label class="form-label" for="online-size-guides">Guias por categoria</label>
                 <textarea class="form-input" id="online-size-guides" rows="4" maxlength="12000" placeholder="Calça social | 38: cintura 76 cm; 40: cintura 80 cm"></textarea>
                 <small class="online-field-help">Use o nome da categoria na loja, seguido de | e das medidas ou instruções.</small>
@@ -2018,10 +2018,23 @@
               </div>
             </div>
           </div>
-          <div class="form-group online-editor-wide">
-            <label class="form-label">Descricao</label>
-            <textarea class="form-input" id="online-editor-description" rows="5" maxlength="1200" placeholder="Ex: Material, tamanho, acabamento, cuidados e condicoes de entrega."></textarea>
-          </div>
+          <fieldset class="online-editor-wide online-description-fields" oninput="updateOnlineDescriptionPreview()">
+            <legend class="form-label">Descrição da ficha</legend>
+            <label class="form-label" for="online-editor-description">Resumo</label>
+            <textarea class="form-input" id="online-editor-description" rows="3" maxlength="1200"></textarea>
+            <label class="form-label" for="online-editor-features">Características (uma por linha)</label>
+            <textarea class="form-input" id="online-editor-features" rows="3" maxlength="1200" placeholder="Ex.: Cintura ajustável"></textarea>
+            <label class="form-label" for="online-editor-care">Cuidados e conservação</label>
+            <textarea class="form-input" id="online-editor-care" rows="3" maxlength="1200"></textarea>
+            <span class="online-field-help" id="online-editor-description-count"></span>
+            <details>
+              <summary>Pré-visualização no telemóvel</summary>
+              <div class="online-description-preview">
+                <h3>Detalhes do produto</h3>
+                <div id="online-editor-description-preview"></div>
+              </div>
+            </details>
+          </fieldset>
         </div>
 
         <div class="online-media-section">
@@ -3894,6 +3907,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="JS/supabase.js"></script>
 <script src="JS/push-config.js"></script>
+<script src="JS/storefront.js"></script>
 <script src="JS/core.js"></script>
 <script src="JS/online-finance.js"></script>
 <script src="JS/online-meta-ads.js"></script>

@@ -13196,3 +13196,20 @@ body.approval-locked header {
   .online-finance-kpis dd { overflow-wrap: anywhere; }
   .online-meta-ads-actions .filter-btn { flex: 1 1 100%; }
 }
+.online-description-fields { display: grid; gap: 7px; min-width: 0; border: 0; padding: 0; }
+.online-description-fields legend { margin-bottom: 7px; }
+.online-description-fields textarea { margin-bottom: 4px; }
+.online-description-fields summary { cursor: pointer; padding-block: 8px; font-weight: 650; }
+.online-description-preview {
+  width: min(100%, 340px);
+  margin: 6px auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.online-description-preview h3 { margin-bottom: 9px; font-size: 16px; }
+.online-description-preview p + :is(h3,p), .online-description-preview ul { margin-top: 8px; }
+.online-description-preview ul { padding-inline-start: 1.4em; }

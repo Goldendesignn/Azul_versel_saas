@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-AO">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Acompanhar encomenda</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f6f8; color: #17212b; font: 16px/1.5 system-ui, sans-serif; }
+    main { width: min(100% - 32px, 490px); margin: clamp(24px, 8vh, 76px) auto; }
+    .tracking-card { padding: clamp(18px, 5vw, 28px); border: 1px solid #e0e4ea; border-radius: 18px; background: #fff; }
+    h1 { margin: 0; font-size: clamp(24px, 6vw, 32px); line-height: 1.15; }
+    .tracking-store { color: #4c5f73; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+    .tracking-status { margin: 20px 0 5px; font-size: 20px; font-weight: 750; }
+    .tracking-timing { margin: 6px 0; color: #4c5f73; overflow-wrap: anywhere; }
+    ol { margin: 20px 0; padding-inline-start: 22px; color: #4c5f73; }
+    li { padding: 4px 0 4px 5px; }
+    li[aria-current] { color: #11396b; font-weight: 750; }
+    .tracking-notice { margin: 18px 0; }
+    .tracking-notice:empty { display: none; }
+    button { min-height: 44px; padding: 8px 14px; border: 1px solid #cad4e0; border-radius: 8px; background: #f4f7fc; color: #11396b; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    button:focus-visible { outline: 2px solid #225897; outline-offset: 3px; }
+  </style>
+  <script src="JS/supabase.js" defer></script>
+  <script src="JS/storefront.js" defer></script>
+  <script src="JS/acompanhar.js" defer></script>
+</head>
+<body>
+  <main>
+    <section class="tracking-card" aria-labelledby="tracking-title">
+      <p class="tracking-store" id="tracking-store" hidden></p>
+      <h1 id="tracking-title">Acompanhar encomenda</h1>
+      <div id="tracking-result" hidden>
+        <p class="tracking-status" id="tracking-state" role="status"></p>
+        <p class="tracking-timing" id="tracking-timing" hidden></p>
+        <ol id="tracking-progress" aria-label="Progresso da encomenda">
+          <li>Encomenda registada</li>
+          <li>Confirmação e preparação</li>
+          <li>Entrega concluída</li>
+        </ol>
+      </div>
+      <p class="tracking-notice" id="tracking-notice" role="status">A consultar o estado…</p>
+      <button type="button" id="tracking-refresh">Actualizar estado</button>
+    </section>
+  </main>
+</body>
+</html>

@@ -253,6 +253,8 @@ function updateProductDelivery(save) {
     ? "Entrega a confirmar"
     : (zone.fee === 0 ? "Entrega grátis" : "Entrega " + productMoney(zone.fee)) +
       " · Total na entrega " + productMoney(Number(productItem.sale_price) * productQuantity + zone.fee);
+  var eta = document.getElementById("productDeliveryEta");
+  if (eta) eta.textContent = zone ? "Prazo estimado: " + (zone.eta || "a confirmar") : "";
   updateProductWhatsAppLink();
 }
 
@@ -303,25 +305,7 @@ function getSimilarProducts() {
 }
 
 function getProductMediaRows(item) {
-  var rows = Array.isArray(item && item.online_media) ? item.online_media : [];
-  rows = rows.map(function(row, index) {
-    return {
-      url: String(row.url || row.media_url || "").trim(),
-      type: row.type === "video" || row.media_type === "video" ? "video" : "image",
-      is_main: !!row.is_main,
-      sort_order: Number(row.sort_order || index) || 0
-    };
-  }).filter(function(row) {
-    return !!row.url;
-  }).sort(function(a, b) {
-    if (a.is_main !== b.is_main) return a.is_main ? -1 : 1;
-    return a.sort_order - b.sort_order;
-  });
-
-  if (!rows.length && item && item.photo) {
-    rows.push({ url: String(item.photo || ""), type: "image", is_main: true, sort_order: 0 });
-  }
-  return rows;
+  return storefrontProductMediaRows(item);
 }
 
 function renderProductMediaElement(media, name, lazy, compact) {
@@ -336,7 +320,7 @@ function renderProductMediaElement(media, name, lazy, compact) {
     return '<video src="' + url + '" controls playsinline preload="none"></video>';
   }
   var smallScreen = window.matchMedia("(max-width: 720px)").matches;
-  var size = compact ? "thumb" : (smallScreen ? "main" : "large");
+  var size = compact ? "thumb" : (window.azulStorefrontImageSize || (smallScreen ? "main" : "large"));
   return '<img src="' + productEscape(storefrontImageSize(media.url, size)) + '" alt="' + productEscape(name || "Produto") + '"' +
     (lazy ? ' loading="lazy" fetchpriority="low"' : ' fetchpriority="high"') + ' decoding="async">';
 }
@@ -465,31 +449,6 @@ function renderSimilarProducts() {
   '</section>';
 }
 
-function formatProductDescription(text) {
-  var blocks = [];
-  var active;
-  text.split("\n").forEach(function(line) {
-    line = line.trim();
-    if (!line) {
-      active = null;
-      return;
-    }
-
-    var bullet = /^[•*–—-]\s+(.+)$/.exec(line);
-    var type = bullet ? "ul" : (line.length <= 72 && line.endsWith(":") ? "h3" : "p");
-    if (!active || type !== active.type || type === "h3") {
-      active = { type: type, lines: [] };
-      blocks.push(active);
-    }
-    active.lines.push(productEscape(bullet ? bullet[1] : line));
-  });
-
-  return blocks.map(function(block) {
-    var content = block.type === "ul" ? "<li>" + block.lines.join("</li><li>") + "</li>" : block.lines.join("<br>");
-    return "<" + block.type + ">" + content + "</" + block.type + ">";
-  }).join("");
-}
-
 function renderProductDescription(description) {
   if (!description) return "";
   var excerpt = description.split("\n").slice(0, 8).join("\n");
@@ -501,11 +460,11 @@ function renderProductDescription(description) {
   }
   excerpt = excerpt.trimEnd();
   var long = excerpt !== description;
-  var full = formatProductDescription(description);
+  var full = formatStorefrontDescription(description, productEscape);
 
   return '<section class="product-description-section" id="detalhes" aria-labelledby="productDescriptionTitle">' +
     '<h2 id="productDescriptionTitle">Detalhes do produto</h2><div class="product-description">' +
-    (long ? '<div id="productDescriptionExcerpt">' + formatProductDescription(excerpt + "…") + '</div>' : '') +
+    (long ? '<div id="productDescriptionExcerpt">' + formatStorefrontDescription(excerpt + "…", productEscape) + '</div>' : '') +
     '<div id="productDescriptionFull"' + (long ? ' hidden' : '') + '>' + full + '</div></div>' +
     (long ? '<button type="button" class="product-description-toggle" id="productDescriptionToggle" aria-expanded="false"' +
       ' aria-controls="productDescriptionFull" onclick="toggleProductDescription(this)">Ver mais</button>' : '') + '</section>';
@@ -610,7 +569,8 @@ function renderProductDetail() {
     '<option value="">Escolher bairro</option>' + zones.map(function(zone) {
       return '<option value="' + productEscape(zone.name) + '"' + (selectedZone && selectedZone.name === zone.name ? ' selected' : '') + '>' +
         productEscape(zone.name) + '</option>';
-    }).join("") + '</select><output id="productDeliveryTotal" for="productDeliveryArea"></output></div>' : '';
+    }).join("") + '</select><output id="productDeliveryTotal" for="productDeliveryArea"></output>' +
+    '<output class="product-delivery-eta" id="productDeliveryEta" for="productDeliveryArea"></output></div>' : '';
   var deliveryInfo = whatsappUrl || delivery ? '<div class="product-delivery-panel" id="entrega">' +
     (whatsappUrl && !isOut ? '<div class="storefront-cod-copy">' +
       '<span class="storefront-cod-icon" aria-hidden="true">✓</span><div><strong>Pagamento na entrega</strong>' +

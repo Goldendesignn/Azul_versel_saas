@@ -9038,7 +9038,7 @@ function applyOnlineStoreForm(settings) {
   var deliveryZones = document.getElementById("online-delivery-zones");
   var guides = document.getElementById("online-size-guides");
   if (deliveryZones) deliveryZones.value = (Array.isArray(preferences.delivery_zones) ? preferences.delivery_zones : []).filter(Boolean).map(function(zone) {
-    return zone.name + " | " + (zone.fee == null ? "" : zone.fee);
+    return zone.name + " | " + (zone.fee == null ? "" : zone.fee) + (zone.eta ? " | " + zone.eta : "");
   }).join("\n");
   if (guides) guides.value = (Array.isArray(preferences.size_guides) ? preferences.size_guides : []).filter(Boolean).map(function(guide) {
     return guide.category + " | " + guide.instructions;
@@ -9296,7 +9296,6 @@ function openOnlineProductEditor(productId) {
   var name = document.getElementById("online-editor-name");
   var price = document.getElementById("online-editor-price");
   var category = document.getElementById("online-editor-category");
-  var description = document.getElementById("online-editor-description");
   var featured = document.getElementById("online-editor-featured");
   var promoActive = document.getElementById("online-editor-promo-active");
   var promoPrice = document.getElementById("online-editor-promo-price");
@@ -9318,7 +9317,7 @@ function openOnlineProductEditor(productId) {
   document.getElementById("online-editor-save-sizes").disabled = false;
   setOnlineProductSizesStatus("");
   document.getElementById("online-editor-save-status").textContent = "";
-  if (description) description.value = display.description || "";
+  setOnlineDescriptionEditor(display.description, details.description_parts);
   if (featured) featured.checked = !!details.featured;
   if (promoActive) promoActive.checked = !!details.promo_active;
   if (promoPrice) promoPrice.value = details.promo_price != null ? details.promo_price : "";
@@ -9345,6 +9344,42 @@ function closeOnlineProductEditor() {
   var overlay = document.getElementById("onlineProductEditorOverlay");
   if (overlay) overlay.style.display = "none";
   onlineProductEditorState = { productId: "", media: [] };
+}
+
+function readOnlineDescriptionParts() {
+  return {
+    summary: document.getElementById("online-editor-description").value.trim(),
+    features: document.getElementById("online-editor-features").value.trim(),
+    care: document.getElementById("online-editor-care").value.trim()
+  };
+}
+
+function composeOnlineDescription(parts) {
+  var features = parts.features.split("\n").map(function(line) {
+    return line.replace(/^\s*[•*–—-]\s+/, "").trim();
+  }).filter(Boolean);
+  return [parts.summary, features.length ? "Características:\n" + features.map(function(line) {
+    return "• " + line;
+  }).join("\n") : "", parts.care ? "Cuidados e conservação:\n" + parts.care : ""].filter(Boolean).join("\n\n");
+}
+
+function setOnlineDescriptionEditor(description, savedParts) {
+  var initial = String(description || "").replace(/\r\n?/g, "\n").trim();
+  var parts = savedParts && ["summary", "features", "care"].every(function(key) {
+    return typeof savedParts[key] === "string";
+  }) && composeOnlineDescription(savedParts) === initial ? savedParts : { summary: initial, features: "", care: "" };
+  document.getElementById("online-editor-description").value = parts.summary;
+  document.getElementById("online-editor-features").value = parts.features;
+  document.getElementById("online-editor-care").value = parts.care;
+  onlineProductEditorState.initialDescription = initial;
+  updateOnlineDescriptionPreview();
+}
+
+function updateOnlineDescriptionPreview() {
+  var description = composeOnlineDescription(readOnlineDescriptionParts());
+  document.getElementById("online-editor-description-count").textContent = description.length + " / 1200 caracteres";
+  document.getElementById("online-editor-description-preview").innerHTML = description
+    ? formatStorefrontDescription(description, escapeDespesaHtml) : "<p>Sem descrição.</p>";
 }
 
 function renderOnlineProductMediaPreview(media) {
@@ -9521,6 +9556,12 @@ async function saveOnlineProductEditor() {
   }
 
   try {
+    var descriptionParts = readOnlineDescriptionParts();
+    var description = composeOnlineDescription(descriptionParts);
+    if (description.length > 1200 && description !== onlineProductEditorState.initialDescription) {
+      status.textContent = "Reduza a descrição para 1200 caracteres.";
+      return;
+    }
     if (!(await saveOnlineProductSizes(true))) {
       status.textContent = "Verifique a mensagem no campo dos tamanhos.";
       return;
@@ -9530,7 +9571,6 @@ async function saveOnlineProductEditor() {
     var name = String((document.getElementById("online-editor-name") || {}).value || "").trim();
     var priceValue = String((document.getElementById("online-editor-price") || {}).value || "").trim();
     var category = String((document.getElementById("online-editor-category") || {}).value || "").trim();
-    var description = String((document.getElementById("online-editor-description") || {}).value || "").trim();
     var featured = !!((document.getElementById("online-editor-featured") || {}).checked);
     var promoActive = !!((document.getElementById("online-editor-promo-active") || {}).checked);
     var promoPriceValue = String((document.getElementById("online-editor-promo-price") || {}).value || "").trim();
@@ -9560,6 +9600,7 @@ async function saveOnlineProductEditor() {
       online_price: priceValue ? Number(priceValue) : null,
       online_category: category || null,
       description: description || null,
+      description_parts: description ? descriptionParts : null,
       featured: featured,
       promo_active: promoActive,
       promo_price: promoActive ? promoPrice : null,
@@ -9958,11 +9999,14 @@ function readOnlineStorePreferences() {
   }
   return {
     delivery_zones: lines("online-delivery-zones", 40).map(function(row) {
-      var fee = row.value.replace(",", ".");
+      var separator = row.value.indexOf("|");
+      var fee = (separator < 0 ? row.value : row.value.slice(0, separator)).trim().replace(",", ".");
+      var eta = separator < 0 ? "" : row.value.slice(separator + 1).trim();
       if (fee && (!/^\d{1,10}(\.\d{1,2})?$/.test(fee) || Number(fee) > 1000000000)) {
         throw new Error("Introduza uma tarifa válida para " + row.name + ".");
       }
-      return { name: row.name, fee: fee ? Number(fee) : null };
+      if (eta.length > 80) throw new Error("Indique um prazo de até 80 caracteres para " + row.name + ".");
+      return { name: row.name, fee: fee ? Number(fee) : null, ...(eta ? { eta: eta } : {}) };
     }),
     size_guides: lines("online-size-guides", 30).map(function(row) {
       if (!row.value || row.value.length > 1000) throw new Error("Introduza as medidas para " + row.name + ".");
