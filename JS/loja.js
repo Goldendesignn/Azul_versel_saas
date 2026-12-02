@@ -324,6 +324,14 @@ function applyShopBranding(store, saveCache) {
   document.querySelector(".shop-brand img").src = logoUrl;
   renderShopHero(store);
   setShopDeliveryZones(storefrontDeliveryZones(store.storefront_preferences));
+  var services = document.getElementById("shopServiceBar");
+  var support = document.getElementById("shopSupportLink");
+  var phone = normalizeShopPhone(store.whatsapp_phone).replace(/^00/, "");
+  if (services && support) {
+    services.hidden = !/^[1-9][0-9]{7,14}$/.test(phone);
+    if (!services.hidden) support.href = "https://wa.me/" + phone;
+    else support.removeAttribute("href");
+  }
 
   if (saveCache) saveShopThemeCache(store);
 }
@@ -795,13 +803,17 @@ function renderShopProducts(append, startIndex) {
   });
 
   shopLastFilteredTotal = list.length;
+  var visibleCount = shopUsesPagination ? list.length : Math.min(list.length, shopVisibleProductsCount);
+  var resultCount = document.getElementById("shopResultCount");
+  if (resultCount) resultCount.textContent = visibleCount
+    ? visibleCount + (visibleCount === 1 ? " produto visível" : " produtos visíveis")
+    : "";
   if (!list.length) {
     container.innerHTML = '<div class="shop-empty">Nenhum produto encontrado.</div>';
     return;
   }
 
   startIndex = append ? startIndex : 0;
-  var visibleCount = shopUsesPagination ? list.length : shopVisibleProductsCount;
   var sliceToRender = list.slice(startIndex, visibleCount);
   var html = sliceToRender.map(function(product, i) {
     var globalIndex = startIndex + i;
@@ -816,7 +828,7 @@ function renderShopProducts(append, startIndex) {
     return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '">' +
       '<div class="shop-product-media-wrap">' +
         image +
-        (isShopProductPromo(product) ? '<span class="shop-promo-badge">Promo</span>' : '') +
+        (isShopProductPromo(product) ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(product.sale_price, getShopRegularPrice(product)) + '</span>' : '') +
         '<span class="shop-stock-badge ' + status.className + '">' + shopEscape(status.label) + '</span>' +
       '</div>' +
       '<div class="shop-product-info">' +
@@ -1303,6 +1315,13 @@ function bindShopSearchInput() {
     clearTimeout(shopSearchDebounceTimer);
     shopSearchDebounceTimer = setTimeout(refreshShopFilters, 250);
   });
+  var form = document.getElementById("shopSearchForm");
+  if (form) form.addEventListener("submit", function(event) {
+    event.preventDefault();
+    refreshShopFilters();
+    input.blur();
+    scrollToShopProducts();
+  });
 }
 
 function shouldReloadShopForSettingsUpdate(payload) {
@@ -1353,10 +1372,6 @@ document.addEventListener("DOMContentLoaded", function() {
       restoreShopCheckoutDraft();
       renderShopCart();
     }
-  });
-  document.getElementById("shopMobileSearch")?.addEventListener("click", function(event) {
-    event.preventDefault();
-    document.getElementById("shopSearch").focus();
   });
   initShopInfiniteScroll();
   

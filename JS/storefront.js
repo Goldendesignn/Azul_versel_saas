@@ -37,6 +37,11 @@ function storefrontRenderCartCount(id, quantity) {
   badge.classList.toggle("has-items", quantity > 0);
 }
 
+function storefrontDiscountLabel(price, regular) {
+  var discount = Math.floor((regular - price) * 100 / regular);
+  return discount > 0 ? "−" + discount + "%" : "Promo";
+}
+
 async function storefrontRpc(name, args, signal, keepalive) {
   var response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
     method: "POST",
