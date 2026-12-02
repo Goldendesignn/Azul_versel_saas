@@ -8937,12 +8937,13 @@ function getOnlineStoreSetupErrorMessage(error) {
 function refreshOnlineStoreModule() {
   loadOnlineStoreSettings(true);
   if (onlineCurrentTab === "orders") loadOnlineOrders();
+  if (onlineCurrentTab === "finance" && typeof loadOnlineFinance === "function") loadOnlineFinance();
 }
 
 function switchOnlineTab(tab, btn) {
   onlineCurrentTab = tab || "config";
 
-  ["config", "products", "orders"].forEach(function(name) {
+  ["config", "products", "orders", "finance"].forEach(function(name) {
     var panel = document.getElementById("online-panel-" + name);
     var tabBtn = document.getElementById("online-tab-" + name);
     if (panel) panel.style.display = name === onlineCurrentTab ? "" : "none";
@@ -8960,6 +8961,7 @@ function switchOnlineTab(tab, btn) {
   if (onlineCurrentTab === "orders") {
     loadOnlineOrders();
   }
+  if (onlineCurrentTab === "finance" && typeof loadOnlineFinance === "function") loadOnlineFinance();
 }
 
 function getOnlineStorePublicUrl(settings) {
@@ -16607,13 +16609,18 @@ function renderDespesaDashboard(data) {
 async function saveExpenseToSupabase(data) {
   var organizationId = getAzulOrganizationId();
 
-  var result = await insertSingleWithAzulAudit("expenses", {
+  var payload = {
       organization_id: organizationId,
       expense_date: data.date || new Date().toISOString().split("T")[0],
       category: normalizeDespesaCategoriaLabel(data.tipo || data.category || "Outros"),
       description: data.desc || "",
       amount: Number(data.montant) || 0
-    });
+  };
+  if (data.onlineCostKind) {
+    payload.online_cost_kind = data.onlineCostKind;
+    payload.online_campaign_id = data.onlineCampaignId || null;
+  }
+  var result = await insertSingleWithAzulAudit("expenses", payload);
 
   if (result.error) throw result.error;
 
@@ -16776,8 +16783,16 @@ async function saveDespesa() {
     date: document.getElementById("dep-date").value,
     tipo: document.getElementById("dep-tipo").value,
     desc: document.getElementById("dep-desc").value.trim(),
-    montant: parseFloat(document.getElementById("dep-montant").value) || 0
+    montant: parseFloat(document.getElementById("dep-montant").value) || 0,
+    onlineCostKind: document.getElementById("dep-online-kind")?.value || ""
   };
+  if (data.onlineCostKind === "ads") {
+    data.onlineCampaignId = document.getElementById("dep-online-campaign").value.trim();
+    if (data.onlineCampaignId && !/^[0-9]{1,32}$/.test(data.onlineCampaignId)) {
+      toast("Introduza apenas os dígitos do ID da campanha Meta.", "error");
+      return;
+    }
+  }
 
   if (!data.desc || data.montant <= 0) {
     toast("Preenche descricao e montant!", "error");
@@ -16811,6 +16826,7 @@ async function saveDespesa() {
 
     document.getElementById("dep-desc").value = "";
     document.getElementById("dep-montant").value = "";
+    if (typeof clearOnlineExpenseFields === "function") clearOnlineExpenseFields();
 
     loadDespesaInsights();
     loadDashboard();
@@ -16822,6 +16838,7 @@ async function saveDespesa() {
       toast("Sem internet: despesa guardada para sincronizar depois.", "success");
       document.getElementById("dep-desc").value = "";
       document.getElementById("dep-montant").value = "";
+      if (typeof clearOnlineExpenseFields === "function") clearOnlineExpenseFields();
       return;
     }
     toast("Erro despesa: " + (e.message || e), "error");
@@ -22495,13 +22512,18 @@ async function cancelExpenseWithCorrection(expenseId, reason) {
   if (expenseResult.error) throw expenseResult.error;
   var expense = expenseResult.data;
 
-  var correctionResult = await insertSingleWithAzulAudit("expenses", {
+  var correctionPayload = {
       organization_id: organizationId,
       expense_date: correctionToday(),
       category: "Anulacao - " + (expense.category || "Despesa"),
       description: "Correction: " + (expense.description || "") + " - " + reason,
       amount: -Math.abs(Number(expense.amount) || 0)
-    });
+  };
+  if (expense.online_cost_kind) {
+    correctionPayload.online_cost_kind = expense.online_cost_kind;
+    correctionPayload.online_campaign_id = expense.online_campaign_id;
+  }
+  var correctionResult = await insertSingleWithAzulAudit("expenses", correctionPayload);
 
   if (correctionResult.error) throw correctionResult.error;
   var correction = correctionResult.data;

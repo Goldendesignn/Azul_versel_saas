@@ -1608,6 +1608,7 @@
           <button type="button" class="mode-btn active" id="online-tab-config" onclick="switchOnlineTab('config', this)">Configuracao</button>
           <button type="button" class="mode-btn" id="online-tab-products" onclick="switchOnlineTab('products', this)">Produtos</button>
           <button type="button" class="mode-btn" id="online-tab-orders" onclick="switchOnlineTab('orders', this)">Encomendas</button>
+          <button type="button" class="mode-btn" id="online-tab-finance" onclick="switchOnlineTab('finance', this)">Finanças e análise</button>
         </div>
 
         <div class="online-tab-panel" id="online-panel-config">
@@ -1843,6 +1844,28 @@
           <div class="online-orders-list" id="online-orders-list">
             <div class="empty">A carregar encomendas...</div>
           </div>
+        </section>
+
+        <section class="online-store-card online-tab-panel online-finance" id="online-panel-finance" style="display:none;" aria-labelledby="online-finance-title">
+          <div class="online-products-head">
+            <div>
+              <h2 class="card-title" id="online-finance-title">Finanças da loja online</h2>
+              <p>Vendas, campanhas e despesas em Kz · Hora de Angola</p>
+            </div>
+            <button type="button" class="filter-btn" id="online-finance-expense" onclick="openOnlineFinanceExpense()" hidden>Registar despesa</button>
+          </div>
+          <form class="online-finance-filters" onsubmit="loadOnlineFinance(event)">
+            <label>De <input type="date" class="form-input" id="online-finance-from" required></label>
+            <label>Até <input type="date" class="form-input" id="online-finance-to" required></label>
+            <button type="submit" class="filter-btn">Aplicar</button>
+            <div class="online-finance-presets" aria-label="Períodos rápidos">
+              <button type="button" class="filter-btn ghost" onclick="setOnlineFinancePeriod(7)">7 dias</button>
+              <button type="button" class="filter-btn ghost" onclick="setOnlineFinancePeriod(30)">30 dias</button>
+              <button type="button" class="filter-btn ghost" onclick="setOnlineFinancePeriod(90)">90 dias</button>
+            </div>
+          </form>
+          <p id="online-finance-status" role="status"></p>
+          <div id="online-finance-report" hidden></div>
         </section>
       </div>
     </div>
@@ -3120,6 +3143,20 @@
             <input type="number" class="form-input" id="dep-montant" placeholder="0" min="0" >
           </div>
           <div class="form-group full">
+            <label class="form-label" for="dep-online-kind">Vínculo à venda online</label>
+            <select class="form-input" id="dep-online-kind" onchange="updateOnlineExpenseFields()">
+              <option value="">Sem vínculo</option>
+              <option value="ads">Publicidade</option>
+              <option value="delivery">Entrega</option>
+              <option value="packaging">Embalagem</option>
+              <option value="other">Outro custo da loja online</option>
+            </select>
+          </div>
+          <div class="form-group full" id="dep-online-campaign-field" hidden>
+            <label class="form-label" for="dep-online-campaign">ID da campanha Meta (opcional)</label>
+            <input type="text" class="form-input" id="dep-online-campaign" inputmode="numeric" maxlength="32">
+          </div>
+          <div class="form-group full">
             <button class="form-submit" id="depBtn" onclick="saveDespesa()"> Registar Despesa</button>
           </div>
         </div>
@@ -3780,6 +3817,7 @@
 <script src="JS/supabase.js"></script>
 <script src="JS/push-config.js"></script>
 <script src="JS/core.js"></script>
+<script src="JS/online-finance.js"></script>
 <script src="JS/offline.js"></script>
 <script src="JS/pwa.js"></script>
 </body>

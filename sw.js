@@ -1,4 +1,4 @@
-const AZUL_CACHE = "azul-pwa-v166";
+const AZUL_CACHE = "azul-pwa-v167";
 
 const AZUL_STATIC_ASSETS = [
   "/",
@@ -24,6 +24,7 @@ const AZUL_STATIC_ASSETS = [
   "/JS/push-config.js",
   "/JS/login.js",
   "/JS/core.js",
+  "/JS/online-finance.js",
   "/JS/storefront.js",
   "/JS/storefront-meta.js",
   "/JS/loja.js",
