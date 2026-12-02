@@ -84,6 +84,23 @@
     </section>
   </main>
 
+  <dialog class="product-gallery-dialog" id="productGalleryDialog" aria-label="Fotos do produto">
+    <div class="product-gallery-toolbar">
+      <button type="button" onclick="stepProductGallery(-1)" aria-label="Foto anterior">‹</button>
+      <span id="productGalleryCount" aria-live="polite"></span>
+      <button type="button" onclick="stepProductGallery(1)" aria-label="Foto seguinte">›</button>
+      <button type="button" id="productGalleryZoom" onclick="toggleProductGalleryZoom()" aria-pressed="false">Ampliar</button>
+      <button type="button" onclick="this.closest('dialog').close()" aria-label="Fechar fotos" autofocus>×</button>
+    </div>
+    <div class="product-gallery-content" id="productGalleryContent"></div>
+  </dialog>
+  <dialog class="product-size-guide-dialog" id="productSizeGuideDialog" aria-labelledby="productSizeGuideTitle">
+    <div class="product-size-guide-head">
+      <h2 id="productSizeGuideTitle">Guia de tamanhos</h2>
+      <button type="button" onclick="this.closest('dialog').close()" aria-label="Fechar guia" autofocus>×</button>
+    </div>
+    <p id="productSizeGuideText"></p>
+  </dialog>
   <script src="JS/pwa.js" defer data-storefront></script>
 </body>
 </html>

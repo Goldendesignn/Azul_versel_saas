@@ -5,6 +5,7 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const version = /^[0-9a-f]{32}$/;
 const variants = {
   thumb: [144, 72],
+  card_small: [288, 72],
   card: [416, 76],
   main: [640, 81],
   large: [960, 83]

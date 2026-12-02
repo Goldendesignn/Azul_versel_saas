@@ -58,6 +58,26 @@ function storefrontImageSize(url, size) {
   return url.indexOf("/api/storefront-image?") === 0 ? url + "&size=" + size : url;
 }
 
+function storefrontCartThumbnail(url) {
+  url = String(url || "").trim();
+  return url.length <= 2000 && /^(https?:\/\/|\/(?!\/))/i.test(url) ? storefrontImageSize(url, "thumb") : "";
+}
+
+function storefrontDeliveryZones(preferences) {
+  var zones = preferences && preferences.delivery_zones;
+  if (!Array.isArray(zones)) return [];
+  return zones.filter(function(zone) {
+    return zone && typeof zone.name === "string" && zone.name.trim() && zone.name.length <= 100;
+  }).slice(0, 40).map(function(zone) {
+    return { name: zone.name.trim(), fee: typeof zone.fee === "number" && zone.fee >= 0 && zone.fee <= 1000000000 ? zone.fee : null };
+  });
+}
+
+function storefrontDeliveryZone(zones, area) {
+  area = String(area || "").trim().toLowerCase();
+  return zones.find(function(zone) { return zone.name.toLowerCase() === area; });
+}
+
 var storefrontImageObserver;
 
 function storefrontObserveImages(container) {

@@ -27,7 +27,7 @@
       var args = new URLSearchParams(org ? { org: org } : { loja: slug.toLowerCase() });
       var connection = navigator.connection;
       args.set("limit", connection && (connection.saveData || /^(slow-2g|2g|3g)$/.test(connection.effectiveType)) ? 2 : 4);
-      if (typeof AbortSignal.timeout === "function") {
+      if (param("voltar") !== "1" && typeof AbortSignal.timeout === "function") {
         var controlled = navigator.serviceWorker && navigator.serviceWorker.controller;
         window.azulStorefrontStart = fetch("/api/storefront-data?" + args, {
           method: controlled ? "POST" : "GET",
@@ -107,7 +107,7 @@
           <div class="shop-cart-head">
             <div>
               <span id="shopCartTitle">Carrinho</span>
-              <strong><span id="shopCartCount">0</span> <span id="shopCartCountLabel">produtos</span> · <span id="shopCartTotal">0 Kz</span></strong>
+              <strong><span id="shopCartCount">0</span> <span id="shopCartCountLabel">produtos</span></strong>
             </div>
             <div class="shop-cart-head-actions">
               <button type="button" onclick="clearShopCart()">Limpar</button>
@@ -125,15 +125,27 @@
             <input type="text" id="shopCustomerName" autocomplete="name" maxlength="120" required>
             <label for="shopCustomerPhone">Número de WhatsApp</label>
             <input type="tel" id="shopCustomerPhone" placeholder="Ex.: +244 923 000 000" autocomplete="tel" maxlength="32" required>
+            <label for="shopCustomerArea">Bairro</label>
+            <input type="text" id="shopCustomerArea" list="shopDeliveryZones" autocomplete="address-level3" maxlength="100" placeholder="Ex.: Talatona">
+            <datalist id="shopDeliveryZones"></datalist>
             <label for="shopCustomerAddress">Endereço de entrega</label>
-            <textarea id="shopCustomerAddress" rows="3" autocomplete="street-address" maxlength="500" required></textarea>
-            <div class="shop-form-error" id="shopFormError" role="alert"></div>
-            <button type="submit" class="shop-whatsapp-btn" id="shopWhatsappBtn" disabled>Confirmar encomenda</button>
+            <textarea id="shopCustomerAddress" rows="2" autocomplete="street-address" maxlength="290" required></textarea>
+            <label for="shopCustomerLandmark">Ponto de referência <span>(opcional)</span></label>
+            <input type="text" id="shopCustomerLandmark" maxlength="80">
           </form>
           <div class="shop-order-confirmation" id="shopOrderConfirmation" hidden>
             <p id="shopOrderReceipt" role="status" tabindex="-1"></p>
             <a class="shop-whatsapp-btn" id="shopOrderWhatsApp" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
           </div>
+        </div>
+        <div class="shop-cart-footer" id="shopCartFooter" hidden>
+          <dl class="shop-cart-totals">
+            <div id="shopItemsLine" hidden><dt>Produtos</dt><dd id="shopItemsTotal">0 Kz</dd></div>
+            <div><dt>Entrega</dt><dd id="shopDeliveryFee">A confirmar</dd></div>
+            <div class="shop-cart-payable"><dt id="shopPayableLabel">Subtotal dos produtos</dt><dd id="shopPayableTotal" aria-live="polite">0 Kz</dd></div>
+          </dl>
+          <div class="shop-form-error" id="shopFormError" role="alert"></div>
+          <button type="submit" form="shopCheckout" class="shop-whatsapp-btn" id="shopWhatsappBtn" disabled>Confirmar encomenda</button>
         </div>
       </dialog>
     </div>

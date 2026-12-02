@@ -9032,6 +9032,15 @@ function applyOnlineStoreForm(settings) {
   if (logoUrl) logoUrl.value = settings.logo_url || config.logo || "";
   updateOnlineLogoPreview(logoUrl ? logoUrl.value : "");
   if (showStock) showStock.checked = settings.show_stock !== false;
+  var preferences = settings.storefront_preferences || {};
+  var deliveryZones = document.getElementById("online-delivery-zones");
+  var guides = document.getElementById("online-size-guides");
+  if (deliveryZones) deliveryZones.value = (Array.isArray(preferences.delivery_zones) ? preferences.delivery_zones : []).filter(Boolean).map(function(zone) {
+    return zone.name + " | " + (zone.fee == null ? "" : zone.fee);
+  }).join("\n");
+  if (guides) guides.value = (Array.isArray(preferences.size_guides) ? preferences.size_guides : []).filter(Boolean).map(function(guide) {
+    return guide.category + " | " + guide.instructions;
+  }).join("\n");
   onlineHeroSlides = normalizeOnlineHeroSlides(settings.hero_slides);
   renderOnlineHeroSlides();
 
@@ -9891,6 +9900,13 @@ async function saveOnlineStoreSettings() {
     product_ids: productIds
   };
   try {
+    if (document.getElementById("online-delivery-zones") && document.getElementById("online-size-guides")) {
+      var preferences = readOnlineStorePreferences();
+      if (Object.prototype.hasOwnProperty.call(onlineStoreSettings || {}, "storefront_preferences")
+        || preferences.delivery_zones.length || preferences.size_guides.length) {
+        payload.storefront_preferences = preferences;
+      }
+    }
     var result = await supabaseClient
       .from("online_store_settings")
       .upsert(payload, { onConflict: "organization_id" })
@@ -9919,6 +9935,38 @@ async function saveOnlineStoreSettings() {
       setOnlineStoreStatus("Executa SQL/online_store.sql no Supabase.", true);
     }
   }
+}
+
+function readOnlineStorePreferences() {
+  function lines(id, max) {
+    var rows = document.getElementById(id).value.split(/\r?\n/).map(function(line) { return line.trim(); }).filter(Boolean);
+    if (rows.length > max) throw new Error("Use no máximo " + max + " linhas neste campo.");
+    var names = new Set();
+    return rows.map(function(line) {
+      var divider = line.indexOf("|");
+      var name = (divider === -1 ? line : line.slice(0, divider)).trim();
+      var value = divider === -1 ? "" : line.slice(divider + 1).trim();
+      var key = name.toLowerCase();
+      if (!name || name.length > 100 || names.has(key)) {
+        throw new Error("Verifique os nomes e retire as linhas repetidas.");
+      }
+      names.add(key);
+      return { name: name, value: value };
+    });
+  }
+  return {
+    delivery_zones: lines("online-delivery-zones", 40).map(function(row) {
+      var fee = row.value.replace(",", ".");
+      if (fee && (!/^\d{1,10}(\.\d{1,2})?$/.test(fee) || Number(fee) > 1000000000)) {
+        throw new Error("Introduza uma tarifa válida para " + row.name + ".");
+      }
+      return { name: row.name, fee: fee ? Number(fee) : null };
+    }),
+    size_guides: lines("online-size-guides", 30).map(function(row) {
+      if (!row.value || row.value.length > 1000) throw new Error("Introduza as medidas para " + row.name + ".");
+      return { category: row.name, instructions: row.value };
+    })
+  };
 }
 
 async function copyOnlineStoreLink() {
@@ -10107,7 +10155,8 @@ function renderOnlineOrders() {
         '</div>' +
         '<div class="online-order-items">' + (itemText || "Sem itens") + '</div>' +
       '</div>' +
-      '<div class="online-order-total">' + fmt(order.total || 0) + '</div>' +
+      '<div class="online-order-total">' + fmt(Number(order.total || 0) + Number(order.checkout_delivery_fee || 0)) +
+        (order.checkout_delivery_fee != null ? '<br><small>Inclui entrega de ' + fmt(order.checkout_delivery_fee) + '</small>' : '') + '</div>' +
       renderOnlineOrderPlanForm(order) +
       renderOnlineOrderPayment(order) +
       '<div class="online-order-actions">' +
@@ -10236,7 +10285,7 @@ function renderOnlineOrderPayment(order) {
   return '<form class="online-order-plan" data-order-id="' + id + '" onsubmit="recordOnlineOrderPayment(event)">' +
     '<div class="online-plan-field"><label for="online-paid-amount-' + id + '">Valor recebido (Kz)</label>' +
     '<input name="amount" id="online-paid-amount-' + id + '" type="number" step="0.01" min="0.01" required value="' +
-      escapeDespesaHtml(String(Number(order.total) || "")) + '"></div>' +
+      escapeDespesaHtml(String((Number(order.total || 0) + Number(order.checkout_delivery_fee || 0)) || "")) + '"></div>' +
     '<div class="online-plan-field"><label for="online-paid-date-' + id + '">Hora do pagamento (opcional)</label>' +
     '<input name="paidAt" id="online-paid-date-' + id + '" type="datetime-local"></div>' +
     '<button type="submit" class="primary">Registar pagamento encaixado</button></form>';
@@ -11201,7 +11250,7 @@ async function sendOnlineOrderToLogistics(orderId) {
       customer_address: order.customer_address || "Endereco nao informado",
       description: buildLogisticsDescriptionFromOrder(order),
       amount: Number(order.total) || 0,
-      delivery_fee: 0,
+      delivery_fee: Number(order.checkout_delivery_fee) || 0,
       scheduled_for: order.scheduled_for || null,
       reminder_before_minutes: Number(order.reminder_before_minutes) || 60,
       priority: order.priority || "normal",

@@ -98,6 +98,12 @@ function productCatalogUrl() {
   return url.toString();
 }
 
+function productReturnUrl() {
+  var url = new URL(productCatalogUrl());
+  url.searchParams.set("voltar", "1");
+  return url.toString();
+}
+
 function productCartUrl() {
   var url = new URL(productCatalogUrl());
   url.searchParams.set("cart", "open");
@@ -117,6 +123,7 @@ function normalizeProductCartRows(rows) {
       product_id: row.product_id || row.id || "",
       name: row.name || "",
       code: row.code || "",
+      photo: row.photo || "",
       variation: row.variation || "",
       quantity: Number(row.quantity || row.qty) || 0,
       price: Number(row.price) || 0
@@ -142,6 +149,7 @@ function saveProductPageCartToStorage() {
         product_id: item.product_id,
         name: item.name,
         code: item.code,
+        photo: item.photo,
         variation: item.variation,
         price: Number(item.price) || 0,
         qty: Number(item.quantity) || 0,
@@ -191,15 +199,60 @@ function getProductWhatsAppUrl() {
   var outOfStock = Number(productItem.stock_shop) <= 0;
   var message = ["Olá! Tenho interesse em " + name + reference + "."];
   if (productSelectedVariation) message.push("Tamanho/opção: " + productSelectedVariation + ".");
-  if (productQuantity > 1 && !outOfStock) message.push("Quantidade: " + productQuantity + ".");
+  if (!outOfStock) {
+    var price = Number(productItem.sale_price) || 0;
+    message.push("Quantidade: " + productQuantity,
+      "Preço unitário: " + productMoney(price), "Subtotal: " + productMoney(price * productQuantity));
+  }
   if (outOfStock) message.push("Podem avisar quando voltar a estar disponível?");
   else if (!productSelectedVariation && storefrontVariations(productItem).length) {
     message.push("Podem confirmar os tamanhos/opções disponíveis e o valor da entrega para o meu bairro?");
   } else {
-    message.push("Podem confirmar a disponibilidade e o valor da entrega para o meu bairro?");
+    var zone = getProductDeliveryZone();
+    if (zone) {
+      message.push("Bairro: " + zone.name, zone.fee == null ? "Entrega a confirmar."
+        : "Entrega: " + productMoney(zone.fee),
+      zone.fee == null ? "" : "Total a pagar na entrega: " + productMoney(Number(productItem.sale_price) * productQuantity + zone.fee));
+    } else {
+      message.push("Podem confirmar a disponibilidade e o valor da entrega para o meu bairro?");
+    }
   }
   message.push(productPageUrl(productItem.id));
-  return "https://wa.me/" + phone + "?text=" + encodeURIComponent(message.join("\n"));
+  return "https://wa.me/" + phone + "?text=" + encodeURIComponent(message.filter(Boolean).join("\n"));
+}
+
+function getProductDeliveryZone() {
+  var field = document.getElementById("productDeliveryArea");
+  var area = field ? field.value : "";
+  if (!field) {
+    try { area = sessionStorage.getItem(getProductCartStorageKey() + ":delivery"); } catch (error) {}
+  }
+  return storefrontDeliveryZone(storefrontDeliveryZones(productStore && productStore.storefront_preferences), area);
+}
+
+function updateProductDelivery(save) {
+  var field = document.getElementById("productDeliveryArea");
+  if (!field) {
+    updateProductWhatsAppLink();
+    return;
+  }
+  if (save) {
+    try {
+      var key = getProductCartStorageKey();
+      sessionStorage.setItem(key + ":delivery", field.value);
+      var draft = JSON.parse(sessionStorage.getItem(key + ":draft") || "null");
+      if (draft) {
+        draft.shopCustomerArea = field.value;
+        sessionStorage.setItem(key + ":draft", JSON.stringify(draft));
+      }
+    } catch (error) {}
+  }
+  var zone = getProductDeliveryZone();
+  document.getElementById("productDeliveryTotal").textContent = !zone || zone.fee == null
+    ? "Entrega a confirmar"
+    : (zone.fee === 0 ? "Entrega grátis" : "Entrega " + productMoney(zone.fee)) +
+      " · Total na entrega " + productMoney(Number(productItem.sale_price) * productQuantity + zone.fee);
+  updateProductWhatsAppLink();
 }
 
 function updateProductWhatsAppLink() {
@@ -302,11 +355,73 @@ function selectProductMedia(index) {
   productSelectedMediaIndex = Math.max(0, Math.min(Number(index) || 0, rows.length - 1));
   var main = document.querySelector(".product-main-image");
   if (main) main.innerHTML = renderProductMediaElement(rows[productSelectedMediaIndex], productItem.name || "Produto", false);
+  var button = document.getElementById("productOpenGallery");
+  if (button) button.hidden = rows[productSelectedMediaIndex].type === "video";
   document.querySelectorAll(".product-media-thumb").forEach(function(button, position) {
     var active = position === productSelectedMediaIndex;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+}
+
+function renderProductGallery() {
+  var rows = getProductMediaRows(productItem);
+  var media = rows[productSelectedMediaIndex];
+  var content = document.getElementById("productGalleryContent");
+  var zoom = document.getElementById("productGalleryZoom");
+  content.classList.remove("is-zoomed");
+  zoom.hidden = media.type !== "image";
+  zoom.textContent = "Ampliar";
+  zoom.setAttribute("aria-pressed", "false");
+  var src = productEscape(storefrontImageSize(media.url, "large"));
+  content.innerHTML = media.type === "image"
+    ? '<img src="' + src + '" alt="' + productEscape(productItem.name) + '" decoding="async">'
+    : renderProductMediaElement(media, productItem.name, false);
+  content.scrollTo(0, 0);
+  document.getElementById("productGalleryCount").textContent = (productSelectedMediaIndex + 1) + " / " + rows.length;
+  document.querySelectorAll(".product-gallery-toolbar button[aria-label^='Foto']").forEach(function(button) {
+    button.hidden = rows.length < 2;
+  });
+}
+
+function openProductGallery() {
+  if (!getProductMediaRows(productItem).length) return;
+  renderProductGallery();
+  document.getElementById("productGalleryDialog").showModal();
+}
+
+function stepProductGallery(delta) {
+  var length = getProductMediaRows(productItem).length;
+  if (length < 2) return;
+  selectProductMedia((productSelectedMediaIndex + delta + length) % length);
+  if (document.getElementById("productGalleryDialog").open) renderProductGallery();
+}
+
+function toggleProductGalleryZoom() {
+  var content = document.getElementById("productGalleryContent");
+  var on = content.classList.toggle("is-zoomed");
+  var button = document.getElementById("productGalleryZoom");
+  button.textContent = on ? "Reduzir" : "Ampliar";
+  button.setAttribute("aria-pressed", String(on));
+  if (!on) content.scrollTo(0, 0);
+}
+
+function bindProductGalleryGesture(root, selector) {
+  var start;
+  root.addEventListener("touchstart", function(event) {
+    start = null;
+    if (event.touches.length !== 1 || !event.target.closest(selector) ||
+      event.target.closest("video, .is-zoomed")) return;
+    start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }, { passive: true });
+  root.addEventListener("touchend", function(event) {
+    if (!start) return;
+    var end = event.changedTouches[0];
+    var x = end.clientX - start.x;
+    var y = end.clientY - start.y;
+    start = null;
+    if (Math.abs(x) > 45 && Math.abs(x) > Math.abs(y) * 1.35) stepProductGallery(x < 0 ? 1 : -1);
+  }, { passive: true });
 }
 
 function renderSimilarProducts() {
@@ -316,7 +431,7 @@ function renderSimilarProducts() {
   return '<section class="similar-products-section">' +
     '<div class="similar-products-heading">' +
       '<div><span>Continua a descobrir</span><h2>Produtos similares</h2></div>' +
-      '<a href="' + productEscape(productCatalogUrl()) + '">Ver todo o catalogo</a>' +
+      '<a href="' + productEscape(productReturnUrl()) + '">Ver todo o catalogo</a>' +
     '</div>' +
     '<div class="similar-products-grid">' +
       rows.map(function(item) {
@@ -360,6 +475,14 @@ function renderProductDetail() {
   var isOut = stock <= 0;
   var stockStatus = getProductStockStatus(productItem);
   var variations = storefrontVariations(productItem);
+  var preferences = productStore && productStore.storefront_preferences || {};
+  var categoryKey = String(productItem.category || "").trim().toLowerCase();
+  var guide = Array.isArray(preferences.size_guides) && preferences.size_guides.find(function(row) {
+    return row && typeof row.instructions === "string" && String(row.category || "").trim().toLowerCase() === categoryKey;
+  });
+  document.getElementById("productSizeGuideText").textContent = guide ? guide.instructions : "";
+  var zones = storefrontDeliveryZones(preferences);
+  var selectedZone = getProductDeliveryZone();
   var mediaRows = getProductMediaRows(productItem);
   if (productSelectedMediaIndex >= mediaRows.length) productSelectedMediaIndex = 0;
   var currentMedia = mediaRows[productSelectedMediaIndex] || null;
@@ -388,7 +511,7 @@ function renderProductDetail() {
   var whatsappAction = whatsappUrl ? '<div class="product-whatsapp-dock">' +
     '<a class="product-whatsapp-button" id="productWhatsAppLink" href="' + productEscape(whatsappUrl) +
     '" target="_blank" rel="noopener noreferrer" onclick="orderProductOnWhatsApp(event)">' +
-    (isOut ? 'Perguntar disponibilidade' : '<span class="product-whatsapp-prefix">Pedir pelo </span>WhatsApp') + '</a></div>' : '';
+    (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</a></div>' : '';
   var quantityControl = '<fieldset class="product-fieldset"><legend>Quantidade</legend>' +
     '<div class="product-quantity"><button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade">−</button>' +
     '<strong id="productQuantity">' + productQuantity + '</strong>' +
@@ -402,12 +525,22 @@ function renderProductDetail() {
     (productItem.code ? '<span>Ref. ' + productEscape(productItem.code) + '</span>' : '') +
     '<span class="' + stockStatus.className + '">' + productEscape(stockStatus.text) + '</span></div>';
 
+  var delivery = !isOut && zones.length ? '<div class="product-delivery-quote">' +
+    '<label for="productDeliveryArea">Entrega no bairro</label><select id="productDeliveryArea" onchange="updateProductDelivery(true)">' +
+    '<option value="">Escolher bairro</option>' + zones.map(function(zone) {
+      return '<option value="' + productEscape(zone.name) + '"' + (selectedZone && selectedZone.name === zone.name ? ' selected' : '') + '>' +
+        productEscape(zone.name) + '</option>';
+    }).join("") + '</select><output id="productDeliveryTotal" for="productDeliveryArea"></output></div>' : '';
+
   container.innerHTML =
-    '<nav class="storefront-breadcrumb" aria-label="Localização"><a href="' + productEscape(productCatalogUrl()) +
+    '<nav class="storefront-breadcrumb" aria-label="Localização"><a href="' + productEscape(productReturnUrl()) +
       '">Catálogo</a><span aria-hidden="true">/</span><span>' + category + '</span></nav>' +
     '<div class="product-layout">' +
       '<div class="product-media' + (thumbs ? ' has-thumbnails' : '') + '">' +
         '<div class="product-main-image">' + image + '</div>' +
+        (mediaRows.some(function(media) { return media.type === "image"; })
+          ? '<button type="button" id="productOpenGallery" class="product-open-gallery" onclick="openProductGallery()"' +
+            (currentMedia.type === "image" ? '' : ' hidden') + '>Ver foto maior</button>' : '') +
         thumbs +
       '</div>' +
       '<div class="product-summary">' +
@@ -417,20 +550,22 @@ function renderProductDetail() {
         (whatsappUrl ? '<p class="product-cash-on-delivery">Pagamento na entrega</p>' : '') +
         productMeta +
         (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset" aria-describedby="productSizeError">' +
-          '<legend>Tamanhos / opções</legend><div class="product-variation-list">' + variationOptions + '</div>' +
+          '<legend>Tamanhos / opções</legend>' + (guide ? '<button type="button" class="product-size-guide-link" onclick="document.getElementById(\'productSizeGuideDialog\').showModal()">Guia de tamanhos</button>' : '') +
+          '<div class="product-variation-list">' + variationOptions + '</div>' +
           '<p class="product-size-error" id="productSizeError" role="alert"></p>' +
           (whatsappUrl && !isOut ? '<a class="product-size-help" id="productWhatsAppHelp" href="' + productEscape(whatsappUrl) +
             '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">Dúvidas sobre o tamanho?</a>' : '') +
-          '</fieldset>' : '') +
+          '</fieldset>' : '') + delivery +
       '</div>' +
       '<section class="product-purchase" aria-label="Encomendar">' +
         '<div class="product-purchase-parameters">' + quantityControl + orderTotal + '</div>' +
-        '<div class="product-purchase-actions">' + purchaseNotice + addButton + whatsappAction + '</div>' +
+        '<div class="product-purchase-actions">' + purchaseNotice + whatsappAction + addButton + '</div>' +
         '<p class="storefront-visually-hidden" id="productCartStatus" role="status"></p></section>' +
       (description ? '<div class="product-info-panel"><h2>Descrição</h2><p class="product-description">' + description + '</p></div>' : '') +
     '</div>' +
     renderSimilarProducts();
   storefrontObserveImages(container);
+  updateProductDelivery(false);
   renderProductCartState();
 }
 
@@ -455,14 +590,16 @@ function changeProductQuantity(delta) {
   var total = document.getElementById("productOrderTotal");
   if (qty) qty.textContent = String(productQuantity);
   if (total) total.textContent = productMoney(productQuantity * (Number(productItem.sale_price) || 0));
-  updateProductWhatsAppLink();
+  updateProductDelivery(false);
 }
 
 function getCurrentProductCartItem() {
+  var photo = getProductMediaRows(productItem).find(function(media) { return media.type === "image"; });
   return {
     product_id: productItem.id,
     name: productItem.name || "Produto",
     code: productItem.code || "",
+    photo: storefrontCartThumbnail(photo && photo.url),
     variation: productSelectedVariation || "",
     quantity: productQuantity,
     price: Number(productItem.sale_price) || 0
@@ -517,6 +654,7 @@ function addProductToPageCart() {
   var total = document.getElementById("productOrderTotal");
   if (qty) qty.textContent = "1";
   if (total) total.textContent = productMoney(Number(productItem.sale_price) || 0);
+  updateProductDelivery(false);
   saveProductPageCartToStorage();
   renderProductCartState(true);
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([item], item.quantity * item.price));
@@ -653,6 +791,8 @@ function renderProductCartPopup() {
     var key = productEscape(productCartItemKey(item));
     var meta = [item.code, item.variation].filter(Boolean).join(" | ");
     return '<div class="product-cart-popup-item">' +
+      '<span class="storefront-cart-thumbnail">' + (item.photo ? '<img src="' + productEscape(item.photo) + '" alt="" loading="lazy" decoding="async">' :
+        productEscape(String(item.name || "").charAt(0).toUpperCase())) + '</span>' +
       '<div class="product-cart-popup-main">' +
         '<strong title="' + productEscape(item.name) + '">' + productEscape(item.name) + '</strong>' +
         '<small>' + (meta ? productEscape(meta) + ' | ' : '') + productMoney(item.price) + '</small>' +
@@ -675,7 +815,7 @@ function renderProductCartPopup() {
     '<div class="product-cart-popup-list">' + rows + '</div>' +
     '<div class="product-form-error" id="productCartStockNotice" role="alert"></div>' +
     '<div class="product-cart-popup-footer">' +
-      '<span>Total</span>' +
+      '<span>Subtotal dos produtos</span>' +
       '<strong>' + productMoney(getProductPageCartTotalOnly()) + '</strong>' +
     '</div>' +
     '<button type="button" class="product-cart-popup-checkout" onclick="goToProductCheckout()">Continuar pedido</button>';
@@ -765,10 +905,34 @@ window.addEventListener("storage", async function(event) {
 });
 
 document.addEventListener("DOMContentLoaded", function() {
-  document.getElementById("productCatalogueLink").href = productCatalogUrl();
-  document.getElementById("productBrandLink").href = productCatalogUrl();
+  if (document.getElementById("productCatalogueLink")) document.getElementById("productCatalogueLink").href = productReturnUrl();
+  document.getElementById("productBrandLink").href = productReturnUrl();
   var mobileBack = document.getElementById("productMobileBack");
-  if (mobileBack) mobileBack.href = productCatalogUrl();
+  if (mobileBack) mobileBack.href = productReturnUrl();
+  var detail = document.getElementById("productDetail");
+  bindProductGalleryGesture(detail, ".product-main-image");
+  detail.addEventListener("click", function(event) {
+    if (event.target.matches(".product-main-image img")) openProductGallery();
+  });
+  var gallery = document.getElementById("productGalleryDialog");
+  bindProductGalleryGesture(gallery, ".product-gallery-content");
+  gallery.addEventListener("close", function() { document.getElementById("productGalleryContent").replaceChildren(); });
+  gallery.addEventListener("keydown", function(event) {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      stepProductGallery(event.key === "ArrowLeft" ? -1 : 1);
+    }
+  });
+  window.addEventListener("pageshow", function(event) {
+    if (event.persisted) {
+      loadProductPageCartFromStorage();
+      renderProductCartState();
+      var field = document.getElementById("productDeliveryArea");
+      if (field) {
+        try { field.value = sessionStorage.getItem(getProductCartStorageKey() + ":delivery") || ""; } catch (error) {}
+        updateProductDelivery(false);
+      }
+    }
+  });
   document.addEventListener("keydown", function(event) {
     if (event.key === "Escape" && document.getElementById("productHeaderCart").getAttribute("aria-expanded") === "true") {
       closeProductCartPopup();

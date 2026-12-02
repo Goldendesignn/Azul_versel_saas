@@ -13043,3 +13043,14 @@ body.approval-locked header {
     grid-template-columns: 1fr;
   }
 }
+.online-store-preferences { display: grid; gap: 7px; }
+.online-store-preferences summary {
+  min-height: 44px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.online-store-preferences[open] label { display: block; margin-top: 12px; }
+.online-store-preferences textarea { width: 100%; resize: vertical; }

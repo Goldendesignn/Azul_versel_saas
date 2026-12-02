@@ -21,6 +21,9 @@ var shopLastFilteredTotal = 0;
 var shopOrderPending = false;
 var shopCheckoutTracked = false;
 var shopLastAttempt = null;
+var shopDeliveryZones = [];
+var shopCheckoutFields = ["shopCustomerName", "shopCustomerPhone", "shopCustomerArea", "shopCustomerAddress", "shopCustomerLandmark"];
+var shopBrowseRestore = null;
 
 function shopParam(name) {
   return new URLSearchParams(window.location.search).get(name) || "";
@@ -39,6 +42,7 @@ function normalizeShopCartRows(rows) {
       id: row.id || row.product_id || "",
       name: row.name || "",
       code: row.code || "",
+      photo: row.photo || "",
       variation: row.variation || "",
       price: Number(row.price) || 0,
       qty: Number(row.qty || row.quantity) || 0
@@ -64,6 +68,7 @@ function saveShopCartToStorage() {
         product_id: item.id,
         name: item.name,
         code: item.code,
+        photo: item.photo,
         variation: item.variation,
         price: Number(item.price) || 0,
         qty: Number(item.qty) || 0,
@@ -318,6 +323,7 @@ function applyShopBranding(store, saveCache) {
   document.getElementById("shopName").textContent = name;
   document.querySelector(".shop-brand img").src = logoUrl;
   renderShopHero(store);
+  setShopDeliveryZones(storefrontDeliveryZones(store.storefront_preferences));
 
   if (saveCache) saveShopThemeCache(store);
 }
@@ -363,6 +369,8 @@ function getShopCustomerData() {
   var phoneRaw = getShopInputValue("shopCustomerPhone");
   var phone = normalizeShopPhone(phoneRaw);
   var address = getShopInputValue("shopCustomerAddress");
+  var area = getShopInputValue("shopCustomerArea");
+  var landmark = getShopInputValue("shopCustomerLandmark");
 
   if (!name) {
     setShopFormError("Informe o seu nome para enviar o pedido.", "shopCustomerName");
@@ -384,8 +392,57 @@ function getShopCustomerData() {
   return {
     name: name,
     phone: phoneRaw,
-    address: address
+    address: [area ? "Bairro: " + area : "", address, landmark ? "Referência: " + landmark : ""].filter(Boolean).join("\n")
   };
+}
+
+function setShopDeliveryZones(zones) {
+  shopDeliveryZones = zones;
+  document.getElementById("shopDeliveryZones").innerHTML = zones.map(function(zone) {
+    return '<option value="' + shopEscape(zone.name) + '">' + (zone.fee == null ? "A confirmar" : shopMoney(zone.fee)) + '</option>';
+  }).join("");
+  updateShopDeliveryTotals();
+}
+
+function getShopDeliveryQuote() {
+  var area = getShopInputValue("shopCustomerArea");
+  var zone = storefrontDeliveryZone(shopDeliveryZones, area);
+  return { area: area, fee: zone ? zone.fee : null };
+}
+
+function updateShopDeliveryTotals() {
+  var subtotal = getShopCartTotal();
+  var fee = getShopDeliveryQuote().fee;
+  document.getElementById("shopItemsTotal").textContent = shopMoney(subtotal);
+  document.getElementById("shopItemsLine").hidden = fee == null;
+  document.getElementById("shopDeliveryFee").textContent = fee == null ? "A confirmar" : (fee === 0 ? "Grátis" : shopMoney(fee));
+  document.getElementById("shopPayableLabel").textContent = fee == null ? "Subtotal dos produtos" : "Total a pagar na entrega";
+  document.getElementById("shopPayableTotal").textContent = shopMoney(subtotal + (fee || 0));
+}
+
+function restoreShopCheckoutDraft() {
+  try {
+    var key = getShopCartStorageKey();
+    var draft = JSON.parse(sessionStorage.getItem(key + ":draft") || "null");
+    shopCheckoutFields.forEach(function(id) {
+      var field = document.getElementById(id);
+      var saved = draft && draft[id];
+      if (typeof saved === "string" && !field.value) field.value = saved.slice(0, field.maxLength);
+    });
+    var area = document.getElementById("shopCustomerArea");
+    var chosen = sessionStorage.getItem(key + ":delivery");
+    if (chosen !== null) area.value = chosen.slice(0, area.maxLength);
+  } catch (error) {}
+}
+
+function saveShopCheckoutDraft() {
+  var draft = Object.fromEntries(shopCheckoutFields.map(function(id) { return [id, document.getElementById(id).value]; }));
+  try {
+    var key = getShopCartStorageKey();
+    sessionStorage.setItem(key + ":draft", JSON.stringify(draft));
+    sessionStorage.setItem(key + ":delivery", draft.shopCustomerArea);
+  } catch (error) {}
+  updateShopDeliveryTotals();
 }
 
 function productSearchText(product) {
@@ -428,17 +485,24 @@ function getShopProductMainMedia(product) {
   }) || rows[0] || null;
 }
 
+function getShopProductCartPhoto(product) {
+  var media = getShopProductMainMedia(product);
+  return storefrontCartThumbnail(media && media.type === "image" ? media.url : product.photo);
+}
+
 function renderShopProductMedia(product, name, index) {
   var media = getShopProductMainMedia(product);
   var url = media && media.url ? String(media.url).trim() : String(product.photo || "").trim();
-  var eager = index === 0 && (shopHasLimitedConnection() || !normalizeShopHeroSlides(shopStore.hero_slides).length);
+  var limited = shopHasLimitedConnection();
+  var eager = index < (limited ? 1 : 2);
+  var size = limited || window.matchMedia("(max-width: 460px)").matches ? "card_small" : "card";
   if (media && media.type === "video" && url) {
     return '<div class="shop-product-image"><video src="' + shopEscape(url) + '" muted playsinline loop preload="none"></video></div>';
   }
   if (url) {
     return '<div class="shop-product-image"><img ' + (eager ? 'src="' : 'data-storefront-src="') +
-      shopEscape(storefrontImageSize(url, "card")) + '" alt="' + name + '" ' +
-      (eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy" fetchpriority="low"') + ' decoding="async"></div>';
+      shopEscape(storefrontImageSize(url, size)) + '" alt="' + name + '" ' +
+      (eager ? 'loading="eager"' + (index === 0 ? ' fetchpriority="high"' : '') : 'loading="lazy" fetchpriority="low"') + ' decoding="async"></div>';
   }
   return '<div class="shop-product-image">' + shopEscape(String(product.name || "A").charAt(0).toUpperCase()) + '</div>';
 }
@@ -596,7 +660,8 @@ async function loadShop(useCache) {
     applyShopPayload(cachedData, filter);
   } else if (filter !== shopRenderedFilter || !shopStore) {
     shopRenderedFilter = "";
-    container.innerHTML = '<div class="shop-empty" role="status">A carregar produtos…</div>';
+    container.innerHTML = '<p class="storefront-visually-hidden" role="status">A carregar produtos…</p>' +
+      '<div class="shop-skeleton" aria-hidden="true"></div>'.repeat(shopHasLimitedConnection() ? 2 : 4);
   }
 
   try {
@@ -664,6 +729,58 @@ function shopProductUrl(id) {
   if (slug) url.searchParams.set("loja", slug);
   url.searchParams.set("produto", id);
   return url.toString();
+}
+
+function saveShopBrowseState() {
+  if (!shopStore || shopRenderedFilter !== shopFilterKey()) return;
+  try {
+    var key = getShopCartStorageKey() + ":browse";
+    var state = { at: Date.now(), query: document.getElementById("shopSearch").value,
+      category: shopActiveCategory, y: window.scrollY, visible: shopVisibleProductsCount,
+      payload: { ok: true, store: shopStore, products: shopProducts, next_cursor: shopNextPage } };
+    if (shopUsesPagination) state.payload.categories = shopCategories;
+    if (JSON.stringify(state.payload).length > 280000) delete state.payload;
+    sessionStorage.setItem(key, JSON.stringify(state));
+  } catch (error) {}
+}
+
+function restoreShopBrowseState() {
+  var view = performance.getEntriesByType("navigation")[0];
+  if (shopParam("voltar") !== "1" && (!view || view.type !== "back_forward")) return false;
+  try {
+    var state = JSON.parse(sessionStorage.getItem(getShopCartStorageKey() + ":browse") || "null");
+    if (!state) return false;
+    document.getElementById("shopSearch").value = state.query || "";
+    shopActiveCategory = state.category || "";
+    var updated = JSON.parse(localStorage.getItem("azul_online_store_updated") || "null");
+    if (!state.payload || Date.now() - state.at > 120000 ||
+      (updated && updated.at > state.at && shouldReloadShopForSettingsUpdate(updated))) {
+      shopBrowseRestore = { y: Number(state.y) || 0, filter: shopFilterKey() };
+      return false;
+    }
+    applyShopPayload(state.payload, shopFilterKey());
+    if (!shopUsesPagination && state.visible > shopVisibleProductsCount) {
+      shopVisibleProductsCount = state.visible;
+      renderShopProducts();
+    }
+    window.scrollTo(0, state.y);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+async function resumeShopBrowsePosition() {
+  var restore = shopBrowseRestore;
+  shopBrowseRestore = null;
+  if (!restore || !shopStore || restore.filter !== shopFilterKey()) return;
+  for (var page = 0; page < 24 && document.documentElement.scrollHeight < restore.y + window.innerHeight; page++) {
+    var before = shopNextPage || shopVisibleProductsCount;
+    await loadMoreShopProducts();
+    if (restore.filter !== shopFilterKey()) return;
+    if (before === (shopNextPage || shopVisibleProductsCount)) break;
+  }
+  window.scrollTo(0, restore.y);
 }
 
 function renderShopProducts(append, startIndex) {
@@ -831,6 +948,7 @@ function addShopProduct(id) {
   var product = findShopProduct(id);
   if (!product) return;
   if (storefrontVariations(product).length) {
+    saveShopBrowseState();
     window.location.href = shopProductUrl(id) + "#tamanhos";
     return;
   }
@@ -859,6 +977,7 @@ function addShopProduct(id) {
       id: product.id,
       name: product.name || "",
       code: product.code || "",
+      photo: getShopProductCartPhoto(product),
       variation: "",
       price: Number(product.sale_price) || 0,
       qty: qty
@@ -929,7 +1048,6 @@ function getShopCartTotal() {
 function renderShopCart() {
   var list = document.getElementById("shopCartList");
   var count = document.getElementById("shopCartCount");
-  var total = document.getElementById("shopCartTotal");
   var btn = document.getElementById("shopWhatsappBtn");
 
   var qty = shopCart.reduce(function(sum, item) {
@@ -942,8 +1060,9 @@ function renderShopCart() {
   document.getElementById("shopCartCountLabel").textContent = qty === 1 ? "produto" : "produtos";
   storefrontRenderCartCount("shopHeaderCartCount", qty);
   document.getElementById("shopCart").classList.toggle("has-items", !!qty);
+  document.getElementById("shopCartFooter").hidden = !qty;
+  updateShopDeliveryTotals();
   if (qty) document.getElementById("shopOrderConfirmation").hidden = true;
-  if (total) total.textContent = shopMoney(getShopCartTotal());
   if (btn) btn.disabled = shopOrderPending || !shopStore || !shopCart.length;
 
   if (!list) return;
@@ -954,11 +1073,14 @@ function renderShopCart() {
   }
 
   list.innerHTML = shopCart.map(function(item, index) {
-    var meta = [item.code, item.variation].filter(Boolean).join(" | ");
+    var source = findShopProduct(item.id);
+    var photo = item.photo || (source && getShopProductCartPhoto(source));
     return '<div class="shop-cart-item">' +
+      '<span class="storefront-cart-thumbnail">' + (photo ? '<img src="' + shopEscape(photo) + '" alt="" loading="lazy" decoding="async">' :
+        shopEscape(String(item.name || "").charAt(0).toUpperCase())) + '</span>' +
       '<div class="shop-cart-item-main">' +
         '<strong title="' + shopEscape(item.name) + '">' + shopEscape(item.name) + '</strong>' +
-        '<small>' + (meta ? shopEscape(meta) + ' | ' : '') + shopMoney(item.price) + '</small>' +
+        '<small>' + (item.variation ? 'Tamanho/opção: ' + shopEscape(item.variation) + ' · ' : '') + shopMoney(item.price) + '</small>' +
       '</div>' +
       '<span class="shop-cart-item-total">' + shopMoney(item.qty * item.price) + '</span>' +
       '<div class="shop-cart-item-actions" aria-label="Quantidade de ' + shopEscape(item.name) + '">' +
@@ -982,7 +1104,7 @@ function makeShopCheckoutItems() {
   });
 }
 
-async function getShopRequestId(org, customer, items) {
+async function getShopRequest(org, customer, items, delivery) {
   var input = new TextEncoder().encode(JSON.stringify([org, customer, items]));
   var digest = await crypto.subtle.digest("SHA-256", input);
   var fingerprint = Array.from(new Uint8Array(digest), function(byte) {
@@ -996,14 +1118,14 @@ async function getShopRequestId(org, customer, items) {
   } catch (e) {}
 
   if (!attempt || attempt.fingerprint !== fingerprint) {
-    attempt = { fingerprint: fingerprint, id: crypto.randomUUID() };
+    attempt = { fingerprint: fingerprint, id: crypto.randomUUID(), delivery: delivery };
     try {
       sessionStorage.setItem(key, JSON.stringify(attempt));
     } catch (e) {}
   }
 
   shopLastAttempt = attempt;
-  return attempt.id;
+  return attempt;
 }
 
 function showShopCartChanges(changes) {
@@ -1041,8 +1163,9 @@ function showShopOrder(order, phone) {
   var confirmation = document.getElementById("shopOrderConfirmation");
   var receipt = document.getElementById("shopOrderReceipt");
   var link = document.getElementById("shopOrderWhatsApp");
-  receipt.textContent = "Encomenda " + order.order_number + " registada. Total: "
-    + shopMoney(order.total) + ". Abra o WhatsApp para enviar a mensagem à loja.";
+  receipt.textContent = "Encomenda " + order.order_number + " registada. " +
+    (order.payable_total != null ? "Total a pagar na entrega: " + shopMoney(order.payable_total) + "." :
+      "Produtos: " + shopMoney(order.total) + ". Entrega a confirmar.") + " Envie a encomenda à loja pelo WhatsApp.";
   link.href = "https://wa.me/" + phone + "?text=" + encodeURIComponent(order.whatsapp_message);
   confirmation.hidden = false;
   receipt.focus();
@@ -1068,6 +1191,7 @@ async function submitShopCheckout(event) {
   }
 
   var items = makeShopCheckoutItems();
+  var delivery = getShopDeliveryQuote();
   var button = document.getElementById("shopWhatsappBtn");
   var timeout = new AbortController();
   var timer = setTimeout(function() { timeout.abort(); }, 15000);
@@ -1076,10 +1200,10 @@ async function submitShopCheckout(event) {
   button.textContent = "A registar encomenda…";
 
   try {
-    var requestId = await getShopRequestId(org, customer, items);
+    var attempt = await getShopRequest(org, customer, items, delivery);
     var args = {
       p_org_id: org,
-      p_request_id: requestId,
+      p_request_id: attempt.id,
       p_customer_name: customer.name,
       p_customer_phone: customer.phone,
       p_customer_address: customer.address,
@@ -1091,7 +1215,11 @@ async function submitShopCheckout(event) {
     trackShopCheckoutStart();
     var attribution = storefrontMeta.attribution();
     var data;
-    if (attribution) {
+    if (shopStore.storefront_preferences) {
+      data = await storefrontRpc("submit_storefront_order", Object.assign({
+        p_delivery: attempt.delivery || delivery, p_attribution: attribution || null
+      }, args), timeout.signal);
+    } else if (attribution) {
       try {
         data = await storefrontRpc("submit_online_order_with_meta", Object.assign({ p_attribution: attribution }, args), timeout.signal);
       } catch (error) {
@@ -1101,7 +1229,12 @@ async function submitShopCheckout(event) {
     if (!data) data = await storefrontRpc("submit_online_order", args, timeout.signal);
 
     if (!data.ok) {
-      if (Array.isArray(data.changes) && data.changes.length) showShopCartChanges(data.changes);
+      if (data.error === "delivery_quote") {
+        shopLastAttempt = null;
+        try { sessionStorage.removeItem("azul_checkout_request_" + org); } catch (e) {}
+        setShopDeliveryZones(storefrontDeliveryZones({ delivery_zones: data.delivery_zones }));
+        setShopFormError(data.message);
+      } else if (Array.isArray(data.changes) && data.changes.length) showShopCartChanges(data.changes);
       else setShopFormError(data.message || "Não foi possível registar a encomenda.");
       return;
     }
@@ -1112,7 +1245,10 @@ async function submitShopCheckout(event) {
     shopCheckoutTracked = false;
     renderShopCart();
     shopLastAttempt = null;
-    try { sessionStorage.removeItem("azul_checkout_request_" + org); } catch (e) {}
+    try {
+      sessionStorage.removeItem("azul_checkout_request_" + org);
+      sessionStorage.removeItem(getShopCartStorageKey() + ":draft");
+    } catch (e) {}
 
     var orderData = storefrontMeta.commerce(contents, order.total);
     storefrontMeta.track("OrderPlaced", orderData, String(order.id), true);
@@ -1179,7 +1315,9 @@ document.addEventListener("DOMContentLoaded", function() {
   applyCachedShopBranding();
   var checkout = document.getElementById("shopCheckout");
   if (checkout) {
+    restoreShopCheckoutDraft();
     checkout.addEventListener("focusin", trackShopCheckoutStart);
+    checkout.addEventListener("input", saveShopCheckoutDraft);
     checkout.addEventListener("submit", submitShopCheckout);
   }
   var cart = document.getElementById("shopCart");
@@ -1187,6 +1325,16 @@ document.addEventListener("DOMContentLoaded", function() {
     if (event.target === cart) cart.close();
   });
   bindShopSearchInput();
+  document.getElementById("shopProducts").addEventListener("click", function(event) {
+    if (event.target.closest("a.shop-view-btn")) saveShopBrowseState();
+  });
+  window.addEventListener("pageshow", function(event) {
+    if (event.persisted) {
+      loadShopCartFromStorage();
+      restoreShopCheckoutDraft();
+      renderShopCart();
+    }
+  });
   document.getElementById("shopMobileSearch")?.addEventListener("click", function(event) {
     event.preventDefault();
     document.getElementById("shopSearch").focus();
@@ -1221,5 +1369,5 @@ document.addEventListener("DOMContentLoaded", function() {
     if (document.hidden) stopShopHeroAutoplay();
     else startShopHeroAutoplay();
   });
-  loadShop(true);
+  if (!restoreShopBrowseState()) loadShop(true).then(resumeShopBrowsePosition);
 });
