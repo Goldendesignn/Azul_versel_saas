@@ -4,7 +4,9 @@
     confirmed: ["Confirmada", 1],
     planned: ["Entrega agendada", 1],
     preparing: ["Em preparação", 1],
-    delivered: ["Entregue", 2],
+    shipped: ["Em distribuição", 2],
+    delivered: ["Entregue", 3],
+    refused: ["Recusada"],
     canceled: ["Cancelada"]
   };
   var refresh = document.getElementById("tracking-refresh");

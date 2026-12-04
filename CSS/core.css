@@ -13117,6 +13117,13 @@ body.approval-locked header {
 .online-finance-block summary { cursor: pointer; }
 .online-finance-pairs > div { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; }
 .online-finance-pairs dd { margin: 0; white-space: nowrap; font-weight: 700; }
+.online-order-indicators {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 0 18px;
+  margin: 0;
+}
+.online-order-indicators > div { min-width: 0; border-bottom: 1px solid var(--border); }
 .online-finance-note { margin: 6px 0; }
 .online-finance-help { margin-top: 8px; font-size: 13px; line-height: 1.5; }
 .online-meta-ads { padding: clamp(16px, 2vw, 22px); }

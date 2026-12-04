@@ -32,6 +32,48 @@ function onlineFinanceRatios(spend, paid, received) {
     : ["—", "—"];
 }
 
+function renderOnlineOrderIndicators(report) {
+  var outcome = report.order_kpis;
+  if (!outcome) return "";
+  var number = onlineFinanceNumber.format;
+  function rate(numerator, denominator) {
+    return denominator > 0 ? number(numerator * 100 / denominator) + "%" : "—";
+  }
+  function share(numerator, denominator, label) {
+    return number(numerator) + " de " + number(denominator) + " " + label;
+  }
+  var rates = [
+    ["Encomendas registadas", number(report.orders), "Criadas no período"],
+    ["Taxa de encomenda", rate(outcome.completed_attempts, outcome.attempts),
+      share(outcome.completed_attempts, outcome.attempts, "tentativas recebidas")],
+    ["Taxa de entrega", rate(outcome.delivered, report.orders),
+      share(outcome.delivered, report.orders, "encomendas registadas")],
+    ["Taxa de recusa", rate(outcome.refused, report.orders),
+      share(outcome.refused, report.orders, "encomendas registadas")]
+  ];
+  var counts = [
+    ["Pendentes", outcome.pending],
+    ["Confirmadas ou em preparação", outcome.in_preparation],
+    ["Em distribuição", outcome.in_route],
+    ["Entregues", outcome.delivered],
+    ["Recusadas", outcome.refused],
+    ["Canceladas", report.canceled],
+    ["Expedições registadas", outcome.shipped],
+    ["Com pagamento recebido", outcome.paid]
+  ];
+  return '<section class="online-finance-block" aria-labelledby="online-order-indicators-title">' +
+    '<h3 id="online-order-indicators-title">Encomendas e entregas</h3>' +
+    '<dl class="online-finance-kpis">' + rates.map(function(row) {
+      return '<div><dt>' + row[0] + '</dt><dd>' + row[1] + '</dd><small>' + row[2] + '</small></div>';
+    }).join("") + '</dl>' +
+    '<dl class="online-finance-pairs online-order-indicators">' + counts.map(function(row) {
+      return '<div><dt>' + row[0] + '</dt><dd>' + number(row[1]) + '</dd></div>';
+    }).join("") + '</dl>' +
+    '<details class="online-finance-help"><summary>Como são calculados os indicadores</summary>' +
+      '<p>Os estados e pagamentos são os atuais das encomendas criadas no período. As expedições incluem as que já foram entregues ou recusadas depois de sair para entrega.</p>' +
+      '<p>A taxa de encomenda usa as tentativas recebidas pelo servidor a partir da ativação deste indicador. Uma nova tentativa com a mesma referência só conta uma vez.</p></details></section>';
+}
+
 function renderOnlineFinanceReport(report) {
   var counts = onlineFinanceNumber.format;
   var money = onlineFinanceMoney;
@@ -80,7 +122,7 @@ function renderOnlineFinanceReport(report) {
     ? "Primeiro registo de vistas e adições: " + onlineFinanceDate.format(new Date(first + "T12:00:00Z")) + "."
     : "As vistas e adições surgem à medida que os primeiros eventos são registados.";
 
-  return '<dl class="online-finance-kpis">' + cards + '</dl>' +
+  return renderOnlineOrderIndicators(report) + '<dl class="online-finance-kpis">' + cards + '</dl>' +
     '<div class="online-finance-split"><section class="online-finance-block"><h3>Atividade medida pelo Pixel Meta</h3>' +
       '<dl class="online-finance-pairs"><div><dt>Vistas de produto</dt><dd>' + counts(report.product_views) + '</dd></div>' +
       '<div><dt>Adições ao carrinho</dt><dd>' + counts(report.cart_adds) + '</dd></div>' +

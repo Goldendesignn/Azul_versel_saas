@@ -10055,11 +10055,17 @@ function getOnlineOrderStatusLabel(status) {
     pending: "Pendente",
     confirmed: "Confirmada",
     planned: "Planeada",
-    preparing: "Em preparacao",
+    preparing: "Em preparação",
+    shipped: "Em distribuição",
     delivered: "Entregue",
+    refused: "Recusada",
     canceled: "Cancelada"
   };
   return labels[status] || status || "Pendente";
+}
+
+function isOnlineOrderClosed(status) {
+  return ["delivered", "refused", "canceled"].includes(status);
 }
 
 function formatOnlineOrderDate(value) {
@@ -10084,7 +10090,7 @@ function formatOnlineOrderDateTimeInput(value) {
 }
 
 function getOnlineOrderScheduleState(order) {
-  if (!order || !order.scheduled_for || order.status === "delivered" || order.status === "canceled") {
+  if (!order || !order.scheduled_for || isOnlineOrderClosed(order.status)) {
     return "";
   }
 
@@ -10104,7 +10110,7 @@ function getOnlineOrderScheduleState(order) {
 
 function isOnlineOrderReminderDue(order) {
   if (!order || !order.scheduled_for || order.reminder_sent_at) return false;
-  if (order.status === "delivered" || order.status === "canceled") return false;
+  if (isOnlineOrderClosed(order.status)) return false;
 
   var scheduled = new Date(order.scheduled_for);
   if (isNaN(scheduled.getTime())) return false;
@@ -10140,7 +10146,7 @@ function renderOnlineOrderKpis() {
     if (order.status === "pending") {
       pending++;
     }
-    if (order.scheduled_for && order.status !== "delivered" && order.status !== "canceled") planned++;
+    if (order.scheduled_for && !isOnlineOrderClosed(order.status)) planned++;
     if (getOnlineOrderScheduleState(order) === "overdue") overdue++;
   });
 
@@ -10214,6 +10220,7 @@ function renderOnlineOrders() {
 }
 
 function renderOnlineOrderPlanForm(order) {
+  if (isOnlineOrderClosed(order.status) || order.status === "shipped") return "";
   var id = escapeDespesaHtml(order.id || "");
   var dateValue = escapeDespesaHtml(formatOnlineOrderDateTimeInput(order.scheduled_for));
   var note = escapeDespesaHtml(order.delivery_note || "");
@@ -10265,9 +10272,13 @@ function renderOnlineOrderStatusButtons(order) {
   if (status === "pending" || status === "confirmed" || status === "planned") {
     html += '<button type="button" onclick="updateOnlineOrderStatus(\'' + id + '\', \'preparing\')">Preparar</button>';
   }
-  if (status !== "delivered" && status !== "canceled") {
+  if (!isOnlineOrderClosed(status)) {
     html += '<button type="button" onclick="sendOnlineOrderToLogistics(\'' + id + '\')">Logistica</button>';
+    if (["confirmed", "planned", "preparing"].includes(status)) {
+      html += '<button type="button" onclick="updateOnlineOrderStatus(\'' + id + '\', \'shipped\')">Expedir</button>';
+    }
     html += '<button type="button" class="primary" onclick="updateOnlineOrderStatus(\'' + id + '\', \'delivered\')">Entregue</button>';
+    html += '<button type="button" class="danger" onclick="updateOnlineOrderStatus(\'' + id + '\', \'refused\')">Cliente recusou</button>';
     html += '<button type="button" class="danger" onclick="updateOnlineOrderStatus(\'' + id + '\', \'canceled\')">Cancelar</button>';
   }
 
@@ -10416,6 +10427,18 @@ async function updateOnlineOrderStatus(orderId, status) {
   if (!orderId || !status) return;
 
   try {
+    var logisticsStatus = { shipped: "in_route", refused: "refused", delivered: "delivered", canceled: "canceled" }[status];
+    if (logisticsStatus && canRunAzulAction("logistics:update")) {
+      var delivery = await supabaseClient.from("deliveries").select("id")
+        .eq("organization_id", getAzulOrganizationId()).eq("source_type", "online_order").eq("source_id", orderId)
+        .in("status", getLogisticsOpenStatuses()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (delivery.error && !isLogisticsTableMissing(delivery.error)) throw delivery.error;
+      if (delivery.data) {
+        await updateLogisticsDeliveryStatus(delivery.data.id, logisticsStatus);
+        await loadOnlineOrders();
+        return;
+      }
+    }
     var result = await supabaseClient
       .from("online_orders")
       .update({ status: status })
@@ -10444,7 +10467,7 @@ async function checkOnlineOrderReminders(silent) {
       .eq("organization_id", organizationId)
       .not("scheduled_for", "is", null)
       .is("reminder_sent_at", null)
-      .in("status", ["confirmed", "planned", "preparing"])
+      .in("status", ["confirmed", "planned", "preparing", "shipped"])
       .limit(50);
 
     if (result.error) throw result.error;
@@ -11103,6 +11126,7 @@ function getLogisticsStatusLabel(status) {
     ready: "Pronta",
     in_route: "Em rota",
     delivered: "Entregue",
+    refused: "Recusada",
     failed: "Falhada",
     canceled: "Cancelada"
   };
@@ -11118,7 +11142,7 @@ function formatLogisticsDateTimeInput(value) {
 }
 
 function getLogisticsScheduleState(row) {
-  if (!row || !row.scheduled_for || row.status === "delivered" || row.status === "canceled" || row.status === "failed") return "";
+  if (!row || !row.scheduled_for || !getLogisticsOpenStatuses().includes(row.status)) return "";
   var scheduled = new Date(row.scheduled_for);
   if (isNaN(scheduled.getTime())) return "";
   var now = new Date();
@@ -11131,7 +11155,7 @@ function getLogisticsScheduleState(row) {
 
 function isLogisticsReminderDue(row) {
   if (!row || !row.scheduled_for || row.reminder_sent_at) return false;
-  if (row.status === "delivered" || row.status === "canceled" || row.status === "failed") return false;
+  if (!getLogisticsOpenStatuses().includes(row.status)) return false;
   var scheduled = new Date(row.scheduled_for);
   if (isNaN(scheduled.getTime())) return false;
   var before = Number(row.reminder_before_minutes);
@@ -11308,7 +11332,7 @@ async function sendOnlineOrderToLogistics(orderId) {
     if (result.error) throw result.error;
 
     toast("Encomenda enviada para logistica.", "success");
-    await updateOnlineOrderStatus(orderId, order.scheduled_for ? "planned" : "confirmed");
+    if (order.status === "pending") await updateOnlineOrderStatus(orderId, order.scheduled_for ? "planned" : "confirmed");
     await loadLogisticsDeliveries(true);
     openLogisticsFromOnline();
   } catch (e) {
@@ -11481,21 +11505,24 @@ function renderLogisticsCard(row) {
     '<div class="logistics-delivery-total">' + fmt(total) + '</div>' +
     '<div class="logistics-actions">' +
       (wa ? '<a href="' + wa + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' : '') +
-      renderLogisticsStatusButtons(id, row.status) +
+      renderLogisticsStatusButtons(id, row.status, row.source_type) +
     '</div>' +
   '</article>';
 }
 
-function renderLogisticsStatusButtons(id, status) {
+function renderLogisticsStatusButtons(id, status, source) {
   var html = "";
   if (status === "pending" || status === "scheduled") html += '<button type="button" onclick="updateLogisticsDeliveryStatus(\'' + id + '\', \'ready\')">Pronta</button>';
   if (status === "pending" || status === "scheduled" || status === "ready") html += '<button type="button" class="primary" onclick="updateLogisticsDeliveryStatus(\'' + id + '\', \'in_route\')">Em rota</button>';
   if (getLogisticsOpenStatuses().indexOf(status) >= 0) {
     html += '<button type="button" class="primary" onclick="updateLogisticsDeliveryStatus(\'' + id + '\', \'delivered\')">Entregue</button>';
     html += '<button type="button" onclick="updateLogisticsDeliveryStatus(\'' + id + '\', \'failed\')">Falhou</button>';
+    if (source === "online_order") {
+      html += '<button type="button" class="danger" onclick="updateLogisticsDeliveryStatus(\'' + id + '\', \'refused\')">Cliente recusou</button>';
+    }
     html += '<button type="button" class="danger" onclick="updateLogisticsDeliveryStatus(\'' + id + '\', \'canceled\')">Cancelar</button>';
   }
-  if (status === "delivered" || status === "failed" || status === "canceled") {
+  if (["delivered", "failed", "refused", "canceled"].includes(status)) {
     html += '<button type="button" onclick="updateLogisticsDeliveryStatus(\'' + id + '\', \'pending\')">Reabrir</button>';
   }
   return html;
@@ -11520,14 +11547,6 @@ async function updateLogisticsDeliveryStatus(id, status) {
       .single();
 
     if (result.error) throw result.error;
-
-    if (result.data && result.data.source_type === "online_order" && result.data.source_id) {
-      var onlineStatus = status === "delivered" ? "delivered" : status === "canceled" ? "canceled" : "preparing";
-      await supabaseClient
-        .from("online_orders")
-        .update({ status: onlineStatus })
-        .eq("id", result.data.source_id);
-    }
 
     await logAzulAction("logistics:update", "logistica", "success", {
       source_table: "deliveries",
