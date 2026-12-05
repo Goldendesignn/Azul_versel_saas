@@ -22,6 +22,9 @@
     var form = get("form");
     var kind = field("type", "sale");
     var mode = ["sale","flash","coupon","bundle"].includes(kind) ? field("mode","percent") : "fixed";
+    var banner = onlineBannerStudio.read(kind);
+    var shop = banner.slots.some(function(slot) { return slot.startsWith("shop-"); });
+    var product = banner.slots.some(function(slot) { return slot.startsWith("product-"); });
     return {
       id:state.editing,
       enabled:get("enabled").checked,
@@ -34,13 +37,13 @@
         products:kind === "shipping" ? [] : selected("campaign_products"),
         categories:kind === "shipping" || mode === "kit" ? [] : selected("campaign_categories"),
         zones:kind === "shipping" ? selected("campaign_zones") : [],
-        placement:["sale","flash","bundle"].includes(kind) ? field("placement","both") : "none",
-        description:field("description","").trim(), image:field("image","").trim(), color:field("color","#183d32"),
-        foreground:field("foreground","#ffffff"),
+        placement:shop ? (product ? "both" : "shop") : (product ? "product" : "none"),
+        description:field("description","").trim(), image:field("image","").trim(), color:banner.from,
+        foreground:banner.ink, design:banner,
         mode:mode, value:["sale","flash","coupon","bundle"].includes(kind) ? Number(field("value",0)) : 0,
         minimum:kind === "stock" ? 0 : Number(field("minimum",0)), quantity:Number(field("quantity",2)),
         limit:kind === "coupon" ? Number(field("limit",0)) : 0,
-        threshold:Number(field("threshold",3)), countdown:kind === "flash" ? Number(field("countdown",24)) : 0,
+        threshold:Number(field("threshold",3)), countdown:banner.timer === "window" ? Number(field("countdown",24)) : 0,
         stackable:["sale","flash","coupon","bundle"].includes(kind) && get("stackable").checked
       }
     };
@@ -83,11 +86,7 @@
     deliveryHelp.hidden = !deliveryUnavailable;
     deliveryHelp.textContent = deliveryUnavailable ? "Configure uma tarifa de entrega para um bairro elegível em Configuração da loja para que esta oferta possa dar desconto." : "";
     promo.name = promo.name || types[promo.kind];
-    get("preview").innerHTML = storefrontPromotions.paintBanner(promo, "");
-    get("preview").querySelectorAll("time").forEach(function(time) {
-      if (!promo.ends_at) time.remove();
-    });
-    storefrontPromotions.tick(get("preview"),0);
+    onlineBannerStudio.paint(promo);
   }
 
   function openEditor(row, duplicate, publish) {
@@ -99,10 +98,8 @@
     var r = row?.rules || {};
     var defaults = {
       type:row?.kind || "sale", name:row ? (duplicate ? (row.name.slice(0,72) + " (cópia)") : row.name) : "",
-      code:duplicate ? "" : row?.code || "", description:r.description || "", image:r.image || "",
-      color:r.color || onlineStoreSettings?.theme_color || "#183d32", foreground:r.foreground || "#ffffff",
-      placement:r.placement || "both", mode:r.mode || "percent", value:r.value || "",
-      minimum:r.minimum || 0, threshold:r.threshold || 3, countdown:r.countdown ?? 24,
+      code:duplicate ? "" : row?.code || "", mode:r.mode || "percent", value:r.value || "",
+      minimum:r.minimum || 0, threshold:r.threshold || 3,
       quantity:r.quantity || 2, limit:r.limit || 0
     };
     Object.entries(defaults).forEach(function(entry) { get(entry[0]).value = entry[1]; });
@@ -110,6 +107,7 @@
     get("stackable").checked = !!r.stackable;
     form.elements.starts.value = asLocal(row?.starts_at);
     form.elements.ends.value = asLocal(row?.ends_at);
+    onlineBannerStudio.load(row || { kind:"sale",rules:{ placement:"both",design:{timer:"always"} } });
     var published = new Set((onlineStoreSettings?.product_ids || []).map(String));
     var rows = (products || []).filter(function(product) { return published.has(String(product.id)); })
       .map(function(product) { return [product.id,getOnlineProductDisplay(product)]; });
@@ -126,6 +124,7 @@
     showStatus("");
     configureFields();
     get("editor").showModal();
+    onlineBannerStudio.start();
   }
 
   function stateLabel(row) {
@@ -146,11 +145,11 @@
     if (status === "Pausada" || status === "Terminada") return "Invisível na loja";
     if (status === "Agendada") return "Disponível a partir da data de início";
     if (onlineStoreSettings?.organization_id === state.organization && !onlineStoreSettings.active) return "Disponível quando a loja estiver ativa";
-    if (row.kind === "shipping") return "Aparece no carrinho para bairros elegíveis";
+    if (row.kind === "shipping" && !storefrontPromotions.design(row).slots.length) return "Aparece no carrinho para bairros elegíveis";
     if (row.kind === "coupon") return "Aparece no carrinho ao aplicar o cupão";
     if (row.kind === "stock") return "Aparece quando os artigos atingem o limite de stock";
-    return { shop:"Visível no catálogo", product:"Visível na ficha do produto", both:"Visível no catálogo e na ficha do produto",
-      none:"Visível pelo link da campanha e no carrinho" }[row.rules.placement] || "";
+    var placements = storefrontPromotions.design(row).slots.map(function(slot) { return storefrontPromotions.slots[slot]; });
+    return placements.length ? "Visível em " + placements.join(" · ") : "Visível pelo link da campanha e no carrinho";
   }
 
   function renderList() {
@@ -221,6 +220,7 @@
     var org = getAzulOrganizationId();
     if (org !== state.organization) return;
     var data = readForm();
+    if (onlineBannerStudio.uploading()) { showStatus("Aguarde pelo carregamento da imagem."); return; }
     if (!data.name) { showStatus("Indique o nome da campanha."); return; }
     if (data.enabled && data.ends_at && Date.parse(data.ends_at) <= Date.now()) {
       showStatus("Escolha uma data de fim futura para publicar esta campanha.");
@@ -231,7 +231,7 @@
       showStatus("Escolha pelo menos dois artigos do conjunto.");
       return;
     }
-    if (data.rules.image && !storefrontPromotions.image(data.rules.image)) {
+    if ([data.rules.image,data.rules.design.secondImage].some(function(url) { return url && !storefrontPromotions.image(url); })) {
       showStatus("Use um endereço HTTPS para a imagem.");
       return;
     }
@@ -307,6 +307,7 @@
   }
 
   function initialize() {
+    onlineBannerStudio.setup(configureFields);
     get("new").addEventListener("click",function() { openEditor(); });
     get("form").addEventListener("submit",submit);
     get("form").addEventListener("input",configureFields);

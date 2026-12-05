@@ -5,6 +5,29 @@ var storefrontPromotions = (function() {
   var colorPattern = /^#[a-f0-9]{6}$/i;
   var money = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 2 }).format;
   var clock = new Intl.DateTimeFormat("pt-PT", { timeZone: "Africa/Luanda", dateStyle: "medium", timeStyle: "short" });
+  var fonts = {
+    shop:["Fonte da loja","var(--shop-font-family, system-ui, sans-serif)"],
+    modern:["Sistema","system-ui, sans-serif"],
+    classic:["Arial","Arial, sans-serif"],
+    soft:["Trebuchet","Trebuchet MS, sans-serif"],
+    tall:["Condensada","Impact, Arial Narrow, sans-serif"],
+    editorial:["Georgia","Georgia, serif"],
+    elegant:["Palatino","Palatino Linotype, Book Antiqua, serif"],
+    book:["Times","Times New Roman, serif"],
+    mono:["Monoespaçada","Courier New, monospace"]
+  };
+  var slots = {
+    "shop-top":"Logo abaixo do cabeçalho",
+    "shop-hero":"Entre o carrossel e os serviços",
+    "shop-catalog":"Acima do catálogo",
+    "shop-grid":"Antes da grelha de produtos",
+    "shop-end":"Depois da grelha de produtos",
+    "product-top":"Antes da galeria",
+    "product-price":"Abaixo do preço",
+    "product-buy":"Perto dos botões de compra",
+    "product-end":"Antes dos produtos similares",
+    "cart-top":"No carrinho"
+  };
   var escape = function(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function(char) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
@@ -16,6 +39,7 @@ var storefrontPromotions = (function() {
     return codePattern.test(normalized) ? normalized : "";
   }
   function image(value) {
+    if (typeof value !== "string" || value.length > 500) return "";
     try { return new URL(value).protocol === "https:" ? value : ""; } catch (error) { return ""; }
   }
   function matches(offer, product) {
@@ -33,23 +57,125 @@ var storefrontPromotions = (function() {
     var amount = r.mode === "percent" ? money(r.value) + "%" : currency(r.value);
     return (offer.kind === "bundle" ? "A partir de " + r.quantity + " artigos · " : "") + amount + " de desconto no carrinho";
   }
-  function expiration(offer) {
+
+  function choice(value, choices, fallback) {
+    return choices.includes(value) ? value : fallback;
+  }
+  function number(value, low, high, fallback) {
+    return typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(high, Math.max(low,value))) : fallback;
+  }
+  function text(value, max) { return typeof value === "string" ? value.trim().slice(0,max) : ""; }
+  function color(value, fallback) { return typeof value === "string" && colorPattern.test(value) ? value : fallback; }
+  function typography(value, defaults) {
+    value = value || {};
+    return {
+      font:choice(value.font,Object.keys(fonts),defaults[0]),
+      size:number(value.size,12,110,defaults[1]),
+      weight:choice(value.weight,[400,500,600,700,800,900],defaults[2])
+    };
+  }
+  function design(offer) {
+    var rules = offer.rules || {};
+    var value = rules.design || {};
+    var legacy = !rules.design && !!rules.color;
+    var placements = Array.isArray(value.slots) ? value.slots :
+      (["shop","both"].includes(rules.placement) ? ["shop-catalog"] : [])
+        .concat(["product","both"].includes(rules.placement) ? ["product-price"] : []);
+    return {
+      slots:Object.keys(slots).filter(function(key) { return placements.includes(key); }),
+      priority:number(value.priority,0,100,0),
+      headline:text(value.headline,90),
+      badge:text(value.badge,30),
+      cta:text(value.cta,34),
+      ctaStyle:choice(value.ctaStyle,["solid","outline","text","hidden"],"solid"),
+      align:choice(value.align,["start","center","end"],"start"),
+      layout:choice(value.layout,["left","right","top","bottom","background","free"],"right"),
+      fit:choice(value.fit,["contain","cover"],"contain"),
+      gradient:choice(value.gradient,["solid","linear","radial"],"linear"),
+      from:color(value.from,legacy ? color(rules.color,"#183d32") : "#fff0dd"),
+      to:color(value.to,legacy ? "#10192b" : "#f8acaa"),
+      ink:color(value.ink,legacy ? color(rules.foreground,"#ffffff") : "#381e29"),
+      accent:color(value.accent,legacy ? color(rules.foreground,"#ffffff") : "#9b234e"),
+      buttonInk:color(value.buttonInk,legacy ? color(rules.color,"#183d32") : "#ffffff"),
+      angle:number(value.angle,0,360,115),
+      radius:number(value.radius,0,32,18),
+      height:number(value.height,120,440,240),
+      shade:number(value.shade,0,85,32),
+      title:typography(value.title,["editorial",32,700]),
+      amount:typography(value.amount,["modern",76,900]),
+      copy:typography(value.copy,["shop",16,500]),
+      secondImage:text(value.secondImage,500),
+      media:[0,1].map(function(index) {
+        var position = Array.isArray(value.media) && value.media[index] || {};
+        return { x:number(position.x,0,100,index ? 4 : 96), y:number(position.y,0,100,54),
+          size:number(position.size,12,72,index ? 24 : 34) };
+      }),
+      motion:choice(value.motion,["none","fade","rise","sheen"],"none"),
+      timer:choice(value.timer,["date","window","always"],Number(rules.countdown) > 0 ? "window" : "date"),
+      digits:choice(value.digits,["flip","slide","fade","none"],"flip")
+    };
+  }
+
+  function expiration(offer, settings) {
     var end = Date.parse(offer.ends_at);
     if (!Number.isFinite(end)) return "";
-    var date = clock.format(new Date(end));
+    var date = "Até " + clock.format(new Date(end)) + " (Angola)";
     return '<time datetime="' + escape(offer.ends_at) + '" data-offer-end="' + end + '" data-countdown-hours="' +
-      (Number(offer.rules.countdown) || 0) + '">Até ' + escape(date) + ' (Angola)</time>';
+      (Number(offer.rules.countdown) || 0) + '" data-timer-mode="' + settings.timer + '" data-digit-motion="' + settings.digits + '" class="storefront-offer-expiry">' +
+      '<span data-offer-date>' + escape(date) + '</span>' +
+      '<span class="storefront-offer-countdown" data-offer-countdown hidden aria-hidden="true"><span class="storefront-offer-countdown-label">Termina em</span>' +
+      ["d","h","min","s"].map(function(unit) {
+        return '<span class="storefront-offer-countdown-unit"' + (unit === "d" ? ' data-countdown-day hidden' : '') + '><b data-countdown-value>00</b><small>' + unit + '</small></span>';
+      }).join("") + '</span></time>';
   }
-  function paintBanner(offer, action) {
+  function bannerValue(offer) {
+    if (offer.kind === "shipping") return ["Envio grátis",offer.rules.minimum > 0 ? "A partir de " + currency(offer.rules.minimum) : "Nos bairros elegíveis"];
+    if (offer.kind === "stock") return ["",""];
+    var r = offer.rules;
+    if (!(Number(r.value) > 0)) return ["",""];
+    if (r.mode === "kit") return [currency(r.value), r.products.length + " artigos em conjunto"];
+    return [r.mode === "percent" ? money(r.value) + "%" : currency(r.value),
+      offer.kind === "bundle" ? "de desconto a partir de " + r.quantity + " artigos" :
+        "de desconto no carrinho" + (r.minimum > 0 ? " · mínimo de " + currency(r.minimum) : "")];
+  }
+  function paintBanner(offer, action, compact) {
     var rules = offer.rules;
-    var color = colorPattern.test(rules.color) ? rules.color : "#183d32";
-    var foreground = colorPattern.test(rules.foreground) ? rules.foreground : "#ffffff";
-    var url = image(rules.image);
-    return '<div class="storefront-offer-banner" style="--offer-color:' + color + ';--offer-ink:' + foreground + '">' +
-      '<div class="storefront-offer-copy"><strong>' + escape(offer.name) + '</strong>' +
+    var d = design(offer);
+    var values = bannerValue(offer);
+    var keys = ["title","amount","copy"];
+    var styles = ["--offer-from:" + d.from,"--offer-to:" + d.to,"--offer-ink:" + d.ink,
+      "--offer-accent:" + d.accent,"--offer-button-ink:" + d.buttonInk,"--offer-angle:" + d.angle + "deg",
+      "--offer-radius:" + d.radius + "px","--offer-height:" + d.height + "px","--offer-shade:" + d.shade + "%"];
+    keys.forEach(function(key) {
+      styles.push("--offer-" + key + "-font:" + fonts[d[key].font][1],
+        "--offer-" + key + "-size:" + d[key].size,"--offer-" + key + "-weight:" + d[key].weight);
+    });
+    var images = [image(rules.image), image(d.secondImage)].map(function(url,index) {
+      if (!url) return "";
+      var p = d.media[index];
+      return '<img class="storefront-offer-image" data-offer-image-index="' + index + '" src="' + escape(url) +
+        '" alt="" decoding="async" loading="lazy" fetchpriority="low" referrerpolicy="no-referrer" style="--media-x:' +
+        p.x + '%;--media-y:' + p.y + '%;--media-size:' + p.size + '%">';
+    }).join("");
+    var cta = escape(d.cta || (offer.kind === "shipping" ? "Ver entrega" : "Ver ofertas")) + ' <span aria-hidden="true">↗</span>';
+    var button = "";
+    if (d.ctaStyle !== "hidden" && action) {
+      var attrs = ' class="storefront-offer-action"';
+      if (action.href) button = '<a' + attrs + ' href="' + escape(action.href) + '">' + cta + '</a>';
+      else if (action.scroll) button = '<button type="button"' + attrs + ' data-offer-scroll="' + escape(action.scroll) + '">' + cta + '</button>';
+      else if (action.preview) button = '<span' + attrs + '>' + cta + '</span>';
+    }
+    return '<div class="storefront-offer-frame' + (compact ? ' is-compact' : '') + '"><article class="storefront-offer-banner" style="' +
+      styles.join(";") + '" data-offer-align="' + d.align + '" data-offer-layout="' + d.layout +
+      '" data-offer-gradient="' + d.gradient + '" data-offer-fit="' + d.fit + '" data-offer-motion="' + d.motion +
+      '" data-offer-cta="' + d.ctaStyle + '"><div class="storefront-offer-copy">' +
+      (d.badge ? '<span class="storefront-offer-badge">' + escape(d.badge) + '</span>' : '') +
+      '<strong class="storefront-offer-title">' + escape(d.headline || offer.name) + '</strong>' +
+      (values[0] ? '<div class="storefront-offer-value"><strong>' + escape(values[0]) + '</strong><span>' + escape(values[1]) + '</span></div>' : '') +
       (rules.description ? '<p>' + escape(rules.description) + '</p>' : '') +
-      '<span>' + escape(offerTerms(offer)) + '</span>' + expiration(offer) + (action || "") + '</div>' +
-      (url ? '<img src="' + escape(url) + '" alt="" decoding="async" loading="lazy" fetchpriority="low">' : '') + '</div>';
+      '<div class="storefront-offer-footer">' + expiration(offer,d) + button + '</div></div>' +
+      (images ? '<div class="storefront-offer-media' + (image(rules.image) && image(d.secondImage) ? ' has-pair' : '') + '" aria-hidden="true">' + images + '</div>' : '') +
+      '</article></div>';
   }
   function productOffer(offers, product, placement) {
     return offers.find(function(row) {
@@ -57,10 +183,11 @@ var storefrontPromotions = (function() {
         ["both",placement].includes(row.rules.placement) && matches(row, product);
     });
   }
-  function paintProduct(offers, product) {
-    var offer = productOffer(offers, product, "product");
-    return offer ? '<div class="storefront-offer-product-line"><strong>' + escape(offer.name) + '</strong><span>' +
-      escape(offerTerms(offer)) + '</span>' + expiration(offer) + '</div>' : "";
+  function offersAt(offers, slot, product) {
+    return offers.filter(function(offer) {
+      return ["sale","flash","bundle","shipping"].includes(offer.kind) &&
+        (!product || (offer.kind !== "shipping" && matches(offer,product))) && design(offer).slots.includes(slot);
+    }).sort(function(a,b) { return design(b).priority - design(a).priority; });
   }
   function stock(offers, product) {
     var quantity = Number(product.stock_shop);
@@ -90,18 +217,38 @@ var storefrontPromotions = (function() {
     return { offers:Array.isArray(data?.offers) ? data.offers : [], offset:Number.isFinite(offset) ? offset : 0 };
   }
   function tick(root, offset) {
-    var now = Date.now() + offset;
+    var now = Date.now() + (offset || 0);
     root.querySelectorAll("time[data-offer-end]").forEach(function(el) {
       var seconds = Math.ceil((Number(el.dataset.offerEnd) - now) / 1000);
       var hours = Number(el.dataset.countdownHours);
-      if (seconds <= 0) el.textContent = "Oferta terminada";
-      else if (hours > 0 && seconds <= hours * 3600) {
-        var rest = [Math.floor(seconds / 3600),Math.floor(seconds % 3600 / 60),seconds % 60];
-        el.textContent = "Termina em " + rest.map(function(value) { return String(value).padStart(2,"0"); }).join(":");
+      var date = el.querySelector("[data-offer-date]");
+      var timer = el.querySelector("[data-offer-countdown]");
+      var show = seconds > 0 && (el.dataset.timerMode === "always" || (el.dataset.timerMode === "window" && hours > 0 && seconds <= hours * 3600));
+      date.hidden = show;
+      timer.hidden = !show;
+      if (!show) {
+        if (seconds <= 0) date.textContent = "Oferta terminada";
+        el.removeAttribute("aria-label");
+        return;
       }
+      var days = Math.floor(seconds / 86400);
+      var rest = [days,Math.floor(seconds % 86400 / 3600),Math.floor(seconds % 3600 / 60),seconds % 60];
+      var minute = Math.floor(seconds/60);
+      if (el.dataset.lastSpoken !== String(minute)) {
+        el.dataset.lastSpoken = minute;
+        el.setAttribute("aria-label", "Termina em " + days + " dias, " + rest[1] + " horas e " + rest[2] + " minutos. " + date.textContent);
+      }
+      timer.querySelector("[data-countdown-day]").hidden = !days;
+      timer.querySelectorAll("[data-countdown-value]").forEach(function(box,index) {
+        var value = String(rest[index]).padStart(2,"0");
+        if (box.textContent === value) return;
+        var digit = document.createElement("span");
+        digit.textContent = value;
+        box.replaceChildren(digit);
+      });
     });
   }
   return { id:id, code:code, image:image, matches:matches, escape:escape, currency:currency, passParams:passParams,
-    load:load, paintBanner:paintBanner, paintProduct:paintProduct, stock:stock, offerTerms:offerTerms,
-    productOffer:productOffer, tick:tick };
+    load:load, paintBanner:paintBanner, stock:stock, offerTerms:offerTerms, design:design, fonts:fonts, slots:slots,
+    offersAt:offersAt, productOffer:productOffer, tick:tick };
 }());

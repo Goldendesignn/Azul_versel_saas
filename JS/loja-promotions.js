@@ -114,15 +114,13 @@ function renderShopPromoFeedback(quote, delivery, subtotal) {
 }
 
 function renderShopPromotionBanner() {
-  var root = document.getElementById("shopCampaignBanner");
   var selected = shopOfferId();
-  var visible = shopPromotions.filter(function(offer) {
-    return ["sale","flash","bundle"].includes(offer.kind) &&
-      (offer.id === selected || ["shop","both"].includes(offer.rules.placement));
+  var eligible = shopPromotions.filter(function(offer) {
+    return offer.kind !== "shipping" || shopDeliveryZones.some(function(zone) {
+      return zone.fee > 0 && (!offer.rules.zones.length || offer.rules.zones.includes(zone.name.toLowerCase()));
+    });
   });
-  var offer = visible.find(function(row) { return row.id === selected; }) || visible[0];
-  root.hidden = !offer;
-  if (!offer) { root.replaceChildren(); return; }
+  var selectedOffer = eligible.find(function(row) { return row.id === selected; });
   var link = function(row) {
     var url = new URL(location.href);
     url.searchParams.set("oferta",row.id);
@@ -130,15 +128,27 @@ function renderShopPromotionBanner() {
     url.searchParams.delete("cart");
     url.searchParams.delete("checkout");
     url.hash = "ofertas";
-    return storefrontPromotions.escape(url.href);
+    return url.href;
   };
-  root.innerHTML = storefrontPromotions.paintBanner(offer, '<a class="storefront-offer-action" href="' + link(offer) +
-    '">Ver ofertas <span aria-hidden="true">→</span></a>') +
-    (visible.length > 1 ? '<nav class="storefront-campaign-links" aria-label="Outras campanhas">' +
-      visible.filter(function(row) { return row.id !== offer.id; }).map(function(row) {
-        return '<a href="' + link(row) + '">' + storefrontPromotions.escape(row.name) + '</a>';
-      }).join("") + '</nav>' : "");
-  storefrontPromotions.tick(root, shopPromotionsOffset);
+  document.querySelectorAll("[data-campaign-slot]").forEach(function(root) {
+    var slot = root.dataset.campaignSlot;
+    var visible = storefrontPromotions.offersAt(eligible,slot);
+    if (slot === "shop-catalog" && selectedOffer && ["sale","flash","bundle"].includes(selectedOffer.kind) &&
+      !storefrontPromotions.design(selectedOffer).slots.some(function(key) { return key.startsWith("shop-"); })) {
+      visible.unshift(selectedOffer);
+    }
+    var offer = visible.find(function(row) { return row.id === selected; }) || visible[0];
+    root.hidden = !offer;
+    if (!offer) { root.replaceChildren(); return; }
+    root.innerHTML = storefrontPromotions.paintBanner(offer, offer.kind === "shipping"
+      ? { scroll:"shopCustomerArea" } : { href:link(offer) }, slot === "cart-top") +
+      (visible.length > 1 ? '<div class="storefront-campaign-links" aria-label="Outras campanhas">' +
+        visible.filter(function(row) { return row.id !== offer.id; }).map(function(row) {
+          if (row.kind === "shipping") return '<button type="button" data-offer-scroll="shopCustomerArea">' + storefrontPromotions.escape(row.name) + '</button>';
+          return '<a href="' + storefrontPromotions.escape(link(row)) + '">' + storefrontPromotions.escape(row.name) + '</a>';
+        }).join("") + '</div>' : "");
+  });
+  storefrontPromotions.tick(document, shopPromotionsOffset);
 }
 
 async function loadShopOfferProducts(offset) {
@@ -200,7 +210,7 @@ async function ensureShopPromotions(force) {
     if (shopPromotions.some(function(offer) { return offer.ends_at; })) {
       shopPromotionsTimer = setInterval(function() {
         if (document.hidden) return;
-        storefrontPromotions.tick(document.getElementById("shopCampaignBanner"),shopPromotionsOffset);
+        storefrontPromotions.tick(document,shopPromotionsOffset);
         var active = shopPromotions.filter(function(offer) {
           return !offer.ends_at || Date.parse(offer.ends_at) > Date.now()+shopPromotionsOffset;
         });
@@ -218,6 +228,12 @@ async function ensureShopPromotions(force) {
 }
 
 document.addEventListener("DOMContentLoaded",function() {
+  document.querySelector(".shop-shell").addEventListener("click",function(event) {
+    var trigger = event.target.closest("[data-offer-scroll]");
+    if (!trigger) return;
+    openShopCart();
+    document.getElementById(trigger.dataset.offerScroll)?.focus();
+  });
   var field = document.getElementById("shopPromoCode");
   var urlCode = storefrontPromotions.code(shopParam("cupao"));
   var storageKey = getShopCartStorageKey()+":coupon";

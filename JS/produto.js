@@ -591,6 +591,7 @@ function renderProductDetail() {
   container.innerHTML =
     '<nav class="storefront-breadcrumb" aria-label="Localização"><a href="' + productEscape(productReturnUrl()) +
       '">Catálogo</a><span aria-hidden="true">/</span><span>' + category + '</span></nav>' +
+    '<div class="storefront-campaign-region" data-campaign-slot="product-top" hidden></div>' +
     '<div class="product-layout">' +
       '<div class="product-media' + (thumbs ? ' has-thumbnails' : '') + '">' +
         '<div class="product-main-image">' + image + '</div>' +
@@ -603,7 +604,8 @@ function renderProductDetail() {
         '<span class="product-collection">' + category + '</span>' +
         '<h1 class="product-title">' + name + '</h1>' +
         renderProductPriceBlock(productItem) +
-        '<div id="productPromotion" hidden></div>' +
+        '<div class="storefront-campaign-region" id="productPromotion" data-campaign-slot="product-price" hidden></div>' +
+        '<p class="storefront-offer-stock" id="productPromotionStock" hidden></p>' +
         productMeta +
         deliveryInfo +
         (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset" aria-describedby="productSizeError">' +
@@ -615,6 +617,7 @@ function renderProductDetail() {
           '</fieldset>' : '') +
       '</div>' +
       '<section class="product-purchase" aria-label="Encomendar">' +
+        '<div class="storefront-campaign-region" data-campaign-slot="product-buy" hidden></div>' +
         (isOut ? '' : '<div class="product-purchase-parameters">' + quantityControl + '</div>') +
         '<div class="product-purchase-actions' + (isOut ? ' is-sold-out' : '') + '">' + purchaseNotice + orderTotal + addButton + buyButton + '</div>' +
         '<p class="storefront-visually-hidden" id="productCartStatus" role="status"></p></section>' +
@@ -623,7 +626,7 @@ function renderProductDetail() {
       '<nav class="product-section-links" aria-label="Nesta ficha">' + sections + '</nav>' +
       (description || overview ? '<div class="product-info-content">' + description + overview + '</div>' : '') +
       '</div>' : '') +
-    similar;
+    '<div class="storefront-campaign-region" data-campaign-slot="product-end" hidden></div>' + similar;
   updateProductSectionLinks();
   storefrontObserveImages(container);
   updateProductDelivery(false);
@@ -632,13 +635,23 @@ function renderProductDetail() {
 }
 
 function renderProductPromotions() {
-  var root = document.getElementById("productPromotion");
-  if (!root || !productItem) return;
-  var content = Number(productItem.stock_shop) > 0 ? storefrontPromotions.paintProduct(productPromotions, productItem) : "";
-  var stock = storefrontPromotions.stock(productPromotions, productItem);
-  root.innerHTML = content + (stock ? '<p class="storefront-offer-stock">' + productEscape(stock) + '</p>' : "");
-  root.hidden = !content && !stock;
-  storefrontPromotions.tick(root, productPromotionsOffset);
+  var root = document.getElementById("productDetail");
+  if (!productItem) return;
+  var stock = root.querySelector("#productPromotionStock");
+  if (!stock) return;
+  stock.textContent = storefrontPromotions.stock(productPromotions, productItem);
+  stock.hidden = !stock.textContent;
+  root.querySelectorAll("[data-campaign-slot]").forEach(function(node) {
+    var slot = node.dataset.campaignSlot;
+    var offer = Number(productItem.stock_shop) > 0 && storefrontPromotions.offersAt(productPromotions,slot,productItem)[0];
+    node.hidden = !offer;
+    if (!offer) { node.replaceChildren(); return; }
+    var url = new URL(productCatalogUrl());
+    url.searchParams.set("oferta",offer.id);
+    url.hash = "ofertas";
+    node.innerHTML = storefrontPromotions.paintBanner(offer,{ href:url.href },["product-price","product-buy"].includes(slot));
+  });
+  storefrontPromotions.tick(root,productPromotionsOffset);
 }
 
 async function loadProductPromotions() {
@@ -661,7 +674,7 @@ async function loadProductPromotions() {
           updateProductWhatsAppLink();
           loadProductPromotions();
         }
-        var root = document.getElementById("productPromotion");
+        var root = document.getElementById("productDetail");
         if (root) storefrontPromotions.tick(root,productPromotionsOffset);
       },1000);
     }

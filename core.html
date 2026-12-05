@@ -1865,8 +1865,12 @@
           <form id="campaign-form">
             <header class="online-campaign-head"><h2 id="campaign-editor-title">Nova campanha</h2>
               <button type="button" id="campaign-close" class="filter-btn ghost" aria-label="Fechar">×</button></header>
+            <nav class="banner-editor-nav" aria-label="Editor de campanha">
+              <button type="button" data-banner-mode="rules" aria-pressed="true">Regras da oferta</button>
+              <button type="button" data-banner-mode="design" aria-pressed="false">Design e posição da faixa</button>
+            </nav>
             <div class="online-campaign-editor-grid">
-              <div class="online-campaign-fields">
+              <div class="online-campaign-fields" data-banner-panel="rules">
                 <label>Tipo de campanha<select class="form-input" id="campaign-type">
                   <option value="sale">Campanha promocional</option><option value="flash">Venda flash</option>
                   <option value="shipping">Entrega grátis</option><option value="coupon">Cupão</option>
@@ -1920,24 +1924,21 @@
                   <p id="campaign-shipping-help" hidden></p>
                   <div id="campaign-zones" class="online-campaign-choices"></div>
                 </details>
-                <details data-campaign-kinds="sale flash bundle">
-                  <summary>Aspeto e localização</summary>
-                  <div class="online-campaign-appearance">
-                    <label>Mensagem<textarea rows="2" class="form-input" id="campaign-description" maxlength="220"></textarea></label>
-                    <label>Endereço da imagem (opcional)<input class="form-input" id="campaign-image" maxlength="500" placeholder="https://"></label>
-                    <div class="online-campaign-pair"><label>Cor de fundo<input id="campaign-color" type="color" value="#183d32"></label>
-                      <label>Cor do texto<input id="campaign-foreground" type="color" value="#ffffff"></label></div>
-                    <label>Mostrar em<select class="form-input" id="campaign-placement">
-                      <option value="both">Catálogo e ficha do produto</option><option value="shop">Catálogo</option>
-                      <option value="product">Ficha do produto</option><option value="none">Somente pelo link e no carrinho</option>
-                    </select></label>
-                    <label data-campaign-kinds="flash">Mostrar contador nas últimas horas (0 = só a data)
-                      <input id="campaign-countdown" type="number" class="form-input" min="0" max="720" value="24">
-                    </label>
-                  </div>
-                </details>
               </div>
-              <aside class="online-campaign-preview"><h3>Pré-visualização móvel</h3><div id="campaign-preview"></div></aside>
+              <div class="online-campaign-fields banner-studio-fields" id="campaign-studio-fields" data-banner-panel="design" hidden></div>
+              <aside class="online-campaign-preview" id="campaign-banner-preview">
+                <h3>Pré-visualização</h3>
+                <div class="banner-preview-tools" id="campaign-banner-preview-tools">
+                  <button type="button" data-preview-mode="mobile" aria-pressed="true">Telemóvel</button>
+                  <button type="button" data-preview-mode="desktop" aria-pressed="false">Computador</button>
+                  <button type="button" data-banner-replay>Repetir animação</button>
+                </div>
+                <div class="banner-preview-stage" id="campaign-banner-stage" data-preview-mode="mobile">
+                  <p id="campaign-banner-placement-preview"></p>
+                  <div id="campaign-banner-window"><div id="campaign-preview"></div></div>
+                  <p id="campaign-banner-preview-note"></p>
+                </div>
+              </aside>
             </div>
             <footer class="online-campaign-head"><p id="campaign-editor-status" role="status"></p>
               <button type="submit" class="filter-btn primary" id="campaign-save">Guardar rascunho</button></footer>
@@ -4009,6 +4010,7 @@
 <script src="JS/storefront.js"></script>
 <script src="JS/storefront-promotions.js"></script>
 <script src="JS/core.js"></script>
+<script src="JS/online-banner-studio.js"></script>
 <script src="JS/online-campaigns.js"></script>
 <script src="JS/online-finance.js"></script>
 <script src="JS/online-meta-ads.js"></script>

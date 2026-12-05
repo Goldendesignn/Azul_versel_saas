@@ -93,6 +93,7 @@
       </nav>
     </header>
 
+    <div class="storefront-campaign-region" data-campaign-slot="shop-top" hidden></div>
     <section class="shop-hero" id="shopHero" aria-label="Destaques da loja">
       <div class="shop-hero-track" id="shopHeroTrack">
         <article class="shop-hero-slide is-active shop-hero-fallback">
@@ -106,6 +107,7 @@
       <div class="shop-hero-dots" id="shopHeroDots" aria-label="Escolher imagem"></div>
     </section>
 
+    <div class="storefront-campaign-region" data-campaign-slot="shop-hero" hidden></div>
     <aside class="shop-service-bar" id="shopServiceBar" aria-label="Pagamento e apoio" hidden>
       <div class="storefront-cod-copy">
         <span class="storefront-cod-icon" aria-hidden="true">✓</span>
@@ -114,7 +116,7 @@
       <a id="shopSupportLink" target="_blank" rel="noopener noreferrer">Falar pelo WhatsApp <span aria-hidden="true">↗</span></a>
     </aside>
 
-    <section id="shopCampaignBanner" class="storefront-campaign-region" aria-label="Campanhas da loja" hidden></section>
+    <div id="shopCampaignBanner" class="storefront-campaign-region" data-campaign-slot="shop-catalog" hidden></div>
     <section id="shopOfferProducts" class="storefront-campaign-products" hidden>
       <h2 id="ofertas"><span id="shopOfferTitle">Ofertas</span></h2>
       <p id="shopOfferStatus" role="status"></p>
@@ -134,9 +136,11 @@
           </div>
         </section>
 
+        <div class="storefront-campaign-region" data-campaign-slot="shop-grid" hidden></div>
         <section class="shop-products" id="shopProducts">
           <div class="shop-empty">A carregar loja...</div>
         </section>
+        <div class="storefront-campaign-region" data-campaign-slot="shop-end" hidden></div>
       </div>
 
       <dialog class="shop-cart" id="shopCart" aria-labelledby="shopCartTitle">
@@ -152,6 +156,7 @@
             </div>
           </div>
 
+          <div class="storefront-campaign-region" data-campaign-slot="cart-top" hidden></div>
           <div class="shop-cart-list" id="shopCartList">
             <div class="shop-empty">Nenhum produto no carrinho.</div>
           </div>
