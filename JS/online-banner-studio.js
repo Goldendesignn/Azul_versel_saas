@@ -9,6 +9,7 @@ var onlineBannerStudio = (function() {
   var uploads = 0;
   var interval;
   var view = "mobile";
+  var iconTarget = "ctaIcon";
   var desktopWidth = 1000;
   var panels = ["rules","design"];
   var fontOptions = Object.entries(promo.fonts).map(function(row) { return [row[0],row[1][0]]; });
@@ -55,6 +56,20 @@ var onlineBannerStudio = (function() {
   }
   function group(title,body,open) { return '<details' + (open ? ' open' : '') + '><summary>' + title + '</summary><div class="banner-settings-group">' + body + '</div></details>'; }
 
+  function iconFields() {
+    var choices = [["none","Sem ícone"]].concat(Object.entries(storefrontIcons.names));
+    return '<input type="hidden" data-banner-field="badgeIcon"><input type="hidden" data-banner-field="ctaIcon">' +
+      '<div class="banner-preview-tools banner-icon-tools" role="group" aria-label="Aplicar ícone em">' +
+        '<button type="button" data-banner-icon-target="badgeIcon" aria-pressed="false">Etiqueta</button>' +
+        '<button type="button" data-banner-icon-target="ctaIcon" aria-pressed="true">Botão da oferta</button>' +
+      '</div><label>Pesquisar ícones<input type="search" class="form-input" id="campaign-icon-search" maxlength="60"></label>' +
+      '<p class="banner-icon-summary" id="campaign-icon-selection" role="status"></p>' +
+      '<div class="banner-icon-grid" aria-label="Biblioteca de ícones" role="group">' + choices.map(function(row) {
+        return '<button type="button" data-banner-icon="' + esc(row[0]) + '" aria-pressed="false">' +
+          storefrontIcons.svg(row[0]) + '<span>' + esc(row[1]) + '</span></button>';
+      }).join("") + '</div><p id="campaign-icon-empty" hidden>Nenhum ícone encontrado.</p>';
+  }
+
   function makeForm() {
     var colors = '<div class="banner-palette"><span>Paletas</span><div>' +
       [["rose","Pêssego"],["night","Noite"],["citrus","Cítrica"],["mint","Menta"],["clean","Minimal"]].map(function(row) {
@@ -79,6 +94,7 @@ var onlineBannerStudio = (function() {
         typeFields("title","Título",72) + typeFields("amount","Valor da oferta",110) + typeFields("copy","Mensagem e condições",28) +
         '<div class="online-campaign-pair">' + field("cta","Texto do botão","text",34) +
         field("ctaStyle","Apresentação do botão","select",[["solid","Preenchido"],["outline","Contorno"],["text","Link"],["hidden","Oculto"]]) + '</div>') +
+      group("Biblioteca de ícones",iconFields()) +
       group("Imagens e composição",field("layout","Posição das imagens","select",[
         ["right","Direita"],["left","Esquerda"],["top","Acima do texto"],["bottom","Abaixo do texto"],["background","Fundo inteiro"],["free","Composição livre"]
       ]) + field("fit","Enquadramento","select",[["contain","Mostrar imagem inteira"],["cover","Preencher a área"]]) +
@@ -103,6 +119,23 @@ var onlineBannerStudio = (function() {
     root[last] = value;
   }
   function control(key) { return root.querySelector('[data-banner-field="' + key + '"]'); }
+  function refreshIconChoices() {
+    function normalized(value) { return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
+    var query = normalized(id("icon-search").value);
+    var chosen = control(iconTarget).value;
+    var visible = 0;
+    root.querySelectorAll("[data-banner-icon-target]").forEach(function(button) {
+      button.setAttribute("aria-pressed",String(button.dataset.bannerIconTarget === iconTarget));
+    });
+    root.querySelectorAll("[data-banner-icon]").forEach(function(button) {
+      button.hidden = !normalized(button.textContent + " " + button.dataset.bannerIcon.replaceAll("-"," ")).includes(query);
+      if (!button.hidden) visible++;
+      button.setAttribute("aria-pressed",String(button.dataset.bannerIcon === chosen));
+    });
+    id("icon-selection").textContent = (iconTarget === "badgeIcon" ? "Etiqueta · " : "Botão · ") +
+      (storefrontIcons.names[chosen] || "Sem ícone");
+    id("icon-empty").hidden = visible > 0;
+  }
   function displayPanel(panel) {
     panels.forEach(function(name) {
       editor.querySelector('[data-banner-mode="' + name + '"]').setAttribute("aria-pressed",String(name === panel));
@@ -171,11 +204,25 @@ var onlineBannerStudio = (function() {
       onInput();
     });
     root.addEventListener("click",function(event) {
+      var target = event.target.closest("[data-banner-icon-target]");
+      if (target) {
+        iconTarget = target.dataset.bannerIconTarget;
+        refreshIconChoices();
+        return;
+      }
+      var pick = event.target.closest("[data-banner-icon]");
+      if (pick) {
+        control(iconTarget).value = pick.dataset.bannerIcon;
+        refreshIconChoices();
+        onInput();
+        return;
+      }
       var key = event.target.closest("[data-banner-palette]")?.dataset.bannerPalette;
       if (!palettes[key]) return;
       Object.entries(palettes[key]).forEach(function(entry) { control(entry[0]).value = entry[1]; });
       onInput();
     });
+    id("icon-search").addEventListener("input",refreshIconChoices);
     root.addEventListener("change",function(event) {
       if (event.target.dataset.bannerUpload) upload(event.target,onInput);
     });
@@ -194,6 +241,9 @@ var onlineBannerStudio = (function() {
     root.querySelectorAll("[data-banner-field]").forEach(function(input) {
       input.value = readPath(d,input.dataset.bannerField);
     });
+    iconTarget = "ctaIcon";
+    id("icon-search").value = "";
+    refreshIconChoices();
     root.querySelectorAll("[name=campaign_banner_slots]").forEach(function(input) { input.checked = d.slots.includes(input.value); });
     id("description").value = offer.rules.description || "";
     id("image").value = offer.rules.image || "";

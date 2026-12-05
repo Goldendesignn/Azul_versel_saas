@@ -13,13 +13,14 @@
   var notice = document.getElementById("tracking-notice");
   var output = document.getElementById("tracking-result");
   var progress = document.getElementById("tracking-progress");
+  var title = document.getElementById("tracking-title-label") || document.getElementById("tracking-title");
   var timing = document.getElementById("tracking-timing");
   var store = document.getElementById("tracking-store");
   var sequence = 0;
 
   function render(order) {
     var state = states[order.status];
-    document.getElementById("tracking-title").textContent = "Encomenda " + order.order_number;
+    title.textContent = "Encomenda " + order.order_number;
     document.getElementById("tracking-state").textContent = state[0];
     store.textContent = order.store_name || "";
     store.hidden = !store.textContent;
@@ -43,7 +44,7 @@
   function clearOrder() {
     output.hidden = true;
     store.hidden = true;
-    document.getElementById("tracking-title").textContent = "Acompanhar encomenda";
+    title.textContent = "Acompanhar encomenda";
   }
 
   async function load() {

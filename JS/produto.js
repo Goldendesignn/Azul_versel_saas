@@ -365,7 +365,8 @@ function renderProductGallery() {
   var zoom = document.getElementById("productGalleryZoom");
   content.classList.remove("is-zoomed");
   zoom.hidden = media.type !== "image";
-  zoom.textContent = "Ampliar";
+  (zoom.querySelector("[data-button-label]") || zoom).textContent = "Ampliar";
+  zoom.querySelector("use")?.setAttribute("href", storefrontIcons.href("zoom-in"));
   zoom.setAttribute("aria-pressed", "false");
   var src = productEscape(storefrontImageSize(media.url, "large"));
   content.innerHTML = media.type === "image"
@@ -395,7 +396,8 @@ function toggleProductGalleryZoom() {
   var content = document.getElementById("productGalleryContent");
   var on = content.classList.toggle("is-zoomed");
   var button = document.getElementById("productGalleryZoom");
-  button.textContent = on ? "Reduzir" : "Ampliar";
+  (button.querySelector("[data-button-label]") || button).textContent = on ? "Reduzir" : "Ampliar";
+  button.querySelector("use")?.setAttribute("href", storefrontIcons.href(on ? "minus" : "zoom-in"));
   button.setAttribute("aria-pressed", String(on));
   if (!on) content.scrollTo(0, 0);
 }
@@ -556,24 +558,25 @@ function renderProductDetail() {
   var whatsappAction = whatsappUrl ? '<div class="product-whatsapp-dock">' +
     '<a class="product-whatsapp-button" id="productWhatsAppLink" href="' + productEscape(whatsappUrl) +
     '" target="_blank" rel="noopener noreferrer" onclick="orderProductOnWhatsApp(event)">' +
-    (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</a></div>' : '';
+    '<span class="storefront-icon-label">' + storefrontIcons.svg("message-circle") +
+    (isOut ? 'Perguntar disponibilidade' : 'Pedir pelo WhatsApp') + '</span></a></div>' : '';
   var quantityControl = '<fieldset class="product-fieldset"><legend>Quantidade</legend>' +
-    '<div class="product-quantity"><button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade">−</button>' +
+    '<div class="product-quantity"><button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade">' + storefrontIcons.svg("minus") + '</button>' +
     '<strong id="productQuantity">' + productQuantity + '</strong>' +
-    '<button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade">+</button></div></fieldset>';
+    '<button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade">' + storefrontIcons.svg("plus") + '</button></div></fieldset>';
   var orderTotal = '<div class="product-order-summary"><span>Subtotal</span><strong id="productOrderTotal">' +
     productMoney(productQuantity * price) + '</strong></div>';
   var addButton = '<button type="button" class="product-cart-add-button" id="productCartAddButton" onclick="addProductToPageCart()"' +
     (isOut ? ' disabled' : ' aria-label="Adicionar ao carrinho"') + '>' +
-    (isOut ? 'Produto esgotado' : '<i class="storefront-bag-icon" aria-hidden="true"></i><strong>Adicionar ao carrinho</strong>') + '</button>';
-  var buyButton = isOut ? '' : '<button type="button" class="product-buy-button" onclick="goToProductCheckout(true)">Comprar agora</button>';
+    (isOut ? 'Produto esgotado' : '<span class="storefront-icon-label">' + storefrontIcons.svg("shopping-bag") + '<strong>Adicionar ao carrinho</strong></span>') + '</button>';
+  var buyButton = isOut ? '' : '<button type="button" class="product-buy-button" onclick="goToProductCheckout(true)"><span class="storefront-icon-label">Comprar agora' + storefrontIcons.svg("arrow-right") + '</span></button>';
   var purchaseNotice = '<p class="product-form-error product-purchase-notice" id="productFormError" role="alert"></p>';
   var productMeta = '<div class="product-meta-line">' +
     (productItem.code ? '<span>Ref. ' + productEscape(productItem.code) + '</span>' : '') +
     '<span class="' + stockStatus.className + '">' + productEscape(stockStatus.text) + '</span></div>';
 
   var delivery = !isOut && zones.length ? '<div class="product-delivery-quote">' +
-    '<label for="productDeliveryArea">Entrega no bairro</label><select id="productDeliveryArea" onchange="updateProductDelivery(true)">' +
+    '<label for="productDeliveryArea">' + storefrontIcons.svg("map-pin") + ' Entrega no bairro</label><select id="productDeliveryArea" onchange="updateProductDelivery(true)">' +
     '<option value="">Escolher bairro</option>' + zones.map(function(zone) {
       return '<option value="' + productEscape(zone.name) + '"' + (selectedZone && selectedZone.name === zone.name ? ' selected' : '') + '>' +
         productEscape(zone.name) + '</option>';
@@ -581,12 +584,13 @@ function renderProductDetail() {
     '<output class="product-delivery-eta" id="productDeliveryEta" for="productDeliveryArea"></output></div>' : '';
   var deliveryInfo = whatsappUrl || delivery ? '<div class="product-delivery-panel" id="entrega">' +
     (whatsappUrl && !isOut ? '<div class="storefront-cod-copy">' +
-      '<span class="storefront-cod-icon" aria-hidden="true">✓</span><div><strong>Pagamento na entrega</strong>' +
+      '<span class="storefront-cod-icon" aria-hidden="true">' + storefrontIcons.svg("hand-coins") + '</span><div><strong>Pagamento na entrega</strong>' +
       '<small>Pague quando receber a encomenda.</small></div></div>' : '') + whatsappAction + delivery + '</div>' : '';
   var similar = renderSimilarProducts();
-  var sections = (description ? '<a href="#detalhes">Detalhes</a>' : '') +
-    (overview ? '<a href="#informacoes">Informações gerais</a>' : '') +
-    (deliveryInfo ? '<a href="#entrega">Entrega e apoio</a>' : '') + (similar ? '<a href="#similares">Produtos similares</a>' : '');
+  var sections = (description ? '<a href="#detalhes">' + storefrontIcons.svg("file-text") + 'Detalhes</a>' : '') +
+    (overview ? '<a href="#informacoes">' + storefrontIcons.svg("info") + 'Informações gerais</a>' : '') +
+    (deliveryInfo ? '<a href="#entrega">' + storefrontIcons.svg("truck") + 'Entrega e apoio</a>' : '') +
+    (similar ? '<a href="#similares">' + storefrontIcons.svg("layout-grid") + 'Produtos similares</a>' : '');
 
   container.innerHTML =
     '<nav class="storefront-breadcrumb" aria-label="Localização"><a href="' + productEscape(productReturnUrl()) +
@@ -597,7 +601,7 @@ function renderProductDetail() {
         '<div class="product-main-image">' + image + '</div>' +
         (mediaRows.some(function(media) { return media.type === "image"; })
           ? '<button type="button" id="productOpenGallery" class="product-open-gallery" onclick="openProductGallery()"' +
-            (currentMedia.type === "image" ? '' : ' hidden') + '>Ver foto maior</button>' : '') +
+            (currentMedia.type === "image" ? '' : ' hidden') + '><span class="storefront-icon-label">' + storefrontIcons.svg("zoom-in") + 'Ver foto maior</span></button>' : '') +
         thumbs +
       '</div>' +
       '<div class="product-summary">' +
@@ -609,7 +613,7 @@ function renderProductDetail() {
         productMeta +
         deliveryInfo +
         (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset" aria-describedby="productSizeError">' +
-          '<legend>Tamanhos / opções</legend>' + (guide ? '<button type="button" class="product-size-guide-link" onclick="document.getElementById(\'productSizeGuideDialog\').showModal()">Guia de tamanhos</button>' : '') +
+          '<legend>Tamanhos / opções</legend>' + (guide ? '<button type="button" class="product-size-guide-link" onclick="document.getElementById(\'productSizeGuideDialog\').showModal()"><span class="storefront-icon-label">' + storefrontIcons.svg("ruler") + 'Guia de tamanhos</span></button>' : '') +
           '<div class="product-variation-list">' + variationOptions + '</div>' +
           '<p class="product-size-error" id="productSizeError" role="alert"></p>' +
           (whatsappUrl && !isOut ? '<a class="product-size-help" id="productWhatsAppHelp" href="' + productEscape(whatsappUrl) +
@@ -897,7 +901,7 @@ function renderProductCartPopup() {
     popup.innerHTML =
       '<div class="product-cart-popup-head">' +
         '<div><span>Carrinho</span><strong>Sem produtos</strong></div>' +
-        '<button type="button" class="product-cart-popup-close" onclick="closeProductCartPopup()" aria-label="Fechar">x</button>' +
+        '<button type="button" class="product-cart-popup-close" onclick="closeProductCartPopup()" aria-label="Fechar">' + storefrontIcons.svg("x") + '</button>' +
       '</div>' +
       '<div class="product-cart-popup-empty">Adiciona um produto para continuar a compra.</div>';
     return;
@@ -914,19 +918,19 @@ function renderProductCartPopup() {
         '<small>' + (meta ? productEscape(meta) + ' | ' : '') + productMoney(item.price) + '</small>' +
       '</div>' +
       '<div class="product-cart-popup-actions">' +
-        '<button type="button" data-cart-key="' + key + '" onclick="changeProductCartItemQty(this.dataset.cartKey, -1)" aria-label="Diminuir">-</button>' +
+        '<button type="button" data-cart-key="' + key + '" onclick="changeProductCartItemQty(this.dataset.cartKey, -1)" aria-label="Diminuir">' + storefrontIcons.svg("minus") + '</button>' +
         '<b>' + (Number(item.quantity) || 0) + '</b>' +
-        '<button type="button" data-cart-key="' + key + '" onclick="changeProductCartItemQty(this.dataset.cartKey, 1)" aria-label="Aumentar">+</button>' +
+        '<button type="button" data-cart-key="' + key + '" onclick="changeProductCartItemQty(this.dataset.cartKey, 1)" aria-label="Aumentar">' + storefrontIcons.svg("plus") + '</button>' +
       '</div>' +
       '<strong class="product-cart-popup-total">' + productMoney((Number(item.price) || 0) * (Number(item.quantity) || 0)) + '</strong>' +
-      '<button type="button" class="product-cart-popup-remove" data-cart-key="' + key + '" onclick="removeProductCartItem(this.dataset.cartKey)" aria-label="Remover">x</button>' +
+      '<button type="button" class="product-cart-popup-remove" data-cart-key="' + key + '" onclick="removeProductCartItem(this.dataset.cartKey)" aria-label="Remover">' + storefrontIcons.svg("trash-2") + '</button>' +
     '</div>';
   }).join("");
 
   popup.innerHTML =
     '<div class="product-cart-popup-head">' +
       '<div><span>Carrinho</span><strong>' + qty + (qty === 1 ? ' produto' : ' produtos') + '</strong></div>' +
-      '<button type="button" class="product-cart-popup-close" onclick="closeProductCartPopup()" aria-label="Fechar">x</button>' +
+      '<button type="button" class="product-cart-popup-close" onclick="closeProductCartPopup()" aria-label="Fechar">' + storefrontIcons.svg("x") + '</button>' +
     '</div>' +
     '<div class="product-cart-popup-list">' + rows + '</div>' +
     '<div class="product-form-error" id="productCartStockNotice" role="alert"></div>' +
@@ -934,7 +938,7 @@ function renderProductCartPopup() {
       '<span>Subtotal dos produtos</span>' +
       '<strong>' + productMoney(getProductPageCartTotalOnly()) + '</strong>' +
     '</div>' +
-    '<button type="button" class="product-cart-popup-checkout" onclick="goToProductCheckout()">Continuar pedido</button>';
+    '<button type="button" class="product-cart-popup-checkout" onclick="goToProductCheckout()"><span class="storefront-icon-label">Continuar pedido' + storefrontIcons.svg("arrow-right") + '</span></button>';
 }
 
 function renderProductCartState(justAdded) {
@@ -948,9 +952,12 @@ function renderProductCartState(justAdded) {
   var button = document.getElementById("productCartAddButton");
   status.textContent = "Adicionado ao carrinho. " + qty + (qty === 1 ? " produto." : " produtos.");
   button.classList.add("just-added");
+  var icon = button.querySelector("use");
+  if (icon) icon.setAttribute("href", storefrontIcons.href("check"));
   clearTimeout(productCartFeedbackTimer);
   productCartFeedbackTimer = setTimeout(function() {
     button.classList.remove("just-added");
+    if (icon) icon.setAttribute("href", storefrontIcons.href("shopping-bag"));
   }, 1600);
 }
 

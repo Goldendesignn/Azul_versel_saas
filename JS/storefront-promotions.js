@@ -86,7 +86,9 @@ var storefrontPromotions = (function() {
       priority:number(value.priority,0,100,0),
       headline:text(value.headline,90),
       badge:text(value.badge,30),
+      badgeIcon:storefrontIcons.has(value.badgeIcon) ? value.badgeIcon : "none",
       cta:text(value.cta,34),
+      ctaIcon:value.ctaIcon === "none" || storefrontIcons.has(value.ctaIcon) ? value.ctaIcon : "arrow-up-right",
       ctaStyle:choice(value.ctaStyle,["solid","outline","text","hidden"],"solid"),
       align:choice(value.align,["start","center","end"],"start"),
       layout:choice(value.layout,["left","right","top","bottom","background","free"],"right"),
@@ -154,10 +156,11 @@ var storefrontPromotions = (function() {
       if (!url) return "";
       var p = d.media[index];
       return '<img class="storefront-offer-image" data-offer-image-index="' + index + '" src="' + escape(url) +
-        '" alt="" decoding="async" loading="lazy" fetchpriority="low" referrerpolicy="no-referrer" style="--media-x:' +
+        '" alt="" decoding="async"' + (action?.preview ? '' : ' loading="lazy" fetchpriority="low"') +
+        ' referrerpolicy="no-referrer" style="--media-x:' +
         p.x + '%;--media-y:' + p.y + '%;--media-size:' + p.size + '%">';
     }).join("");
-    var cta = escape(d.cta || (offer.kind === "shipping" ? "Ver entrega" : "Ver ofertas")) + ' <span aria-hidden="true">↗</span>';
+    var cta = escape(d.cta || (offer.kind === "shipping" ? "Ver entrega" : "Ver ofertas")) + storefrontIcons.svg(d.ctaIcon);
     var button = "";
     if (d.ctaStyle !== "hidden" && action) {
       var attrs = ' class="storefront-offer-action"';
@@ -169,7 +172,7 @@ var storefrontPromotions = (function() {
       styles.join(";") + '" data-offer-align="' + d.align + '" data-offer-layout="' + d.layout +
       '" data-offer-gradient="' + d.gradient + '" data-offer-fit="' + d.fit + '" data-offer-motion="' + d.motion +
       '" data-offer-cta="' + d.ctaStyle + '"><div class="storefront-offer-copy">' +
-      (d.badge ? '<span class="storefront-offer-badge">' + escape(d.badge) + '</span>' : '') +
+      (d.badge || d.badgeIcon !== "none" ? '<span class="storefront-offer-badge">' + storefrontIcons.svg(d.badgeIcon) + escape(d.badge) + '</span>' : '') +
       '<strong class="storefront-offer-title">' + escape(d.headline || offer.name) + '</strong>' +
       (values[0] ? '<div class="storefront-offer-value"><strong>' + escape(values[0]) + '</strong><span>' + escape(values[1]) + '</span></div>' : '') +
       (rules.description ? '<p>' + escape(rules.description) + '</p>' : '') +

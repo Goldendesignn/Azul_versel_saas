@@ -862,8 +862,9 @@ function renderShopProductCard(product, globalIndex) {
         (offer ? '<small class="storefront-offer-card-note">' + shopEscape(storefrontPromotions.offerTerms(offer)) + '</small>' : '') +
       '</div>' +
       '<div class="shop-product-actions">' +
-        '<a class="shop-view-btn" data-product-id="' + id + '" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label">Ver produto <span aria-hidden="true">&rarr;</span></span></a>' +
-        '<button type="button" class="shop-add-card-btn" onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' + (isOut ? 'Esgotado' : 'Adicionar') + '</button>' +
+        '<a class="shop-view-btn" data-product-id="' + id + '" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label storefront-icon-label">Ver produto' + storefrontIcons.svg("arrow-right") + '</span></a>' +
+        '<button type="button" class="shop-add-card-btn" onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' +
+          (isOut ? 'Esgotado' : '<span class="storefront-icon-label">' + storefrontIcons.svg("plus") + 'Adicionar</span>') + '</button>' +
       '</div>' +
     '</article>';
 }
@@ -1092,7 +1093,7 @@ function renderShopCart() {
   if (!list) return;
 
   if (!shopCart.length) {
-    list.innerHTML = '<div class="shop-empty">Nenhum produto no carrinho.</div>';
+    list.innerHTML = '<div class="shop-empty"><span class="storefront-icon-label">' + storefrontIcons.svg("shopping-bag") + 'Nenhum produto no carrinho.</span></div>';
     return;
   }
 
@@ -1108,10 +1109,10 @@ function renderShopCart() {
       '</div>' +
       '<span class="shop-cart-item-total">' + shopMoney(item.qty * item.price) + '</span>' +
       '<div class="shop-cart-item-actions" aria-label="Quantidade de ' + shopEscape(item.name) + '">' +
-        '<button type="button" onclick="changeShopCartItemQty(' + index + ', -1)" aria-label="Diminuir">-</button>' +
+        '<button type="button" onclick="changeShopCartItemQty(' + index + ', -1)" aria-label="Diminuir">' + storefrontIcons.svg("minus") + '</button>' +
         '<strong>' + item.qty + '</strong>' +
-        '<button type="button" onclick="changeShopCartItemQty(' + index + ', 1)" aria-label="Aumentar">+</button>' +
-        '<button type="button" class="shop-cart-remove" onclick="removeShopCartItem(' + index + ')">Remover</button>' +
+        '<button type="button" onclick="changeShopCartItemQty(' + index + ', 1)" aria-label="Aumentar">' + storefrontIcons.svg("plus") + '</button>' +
+        '<button type="button" class="shop-cart-remove storefront-icon-label" onclick="removeShopCartItem(' + index + ')">' + storefrontIcons.svg("trash-2") + 'Remover</button>' +
       '</div>' +
     '</div>';
   }).join("");
@@ -1230,11 +1231,12 @@ async function submitShopCheckout(event) {
   }
 
   var button = document.getElementById("shopWhatsappBtn");
+  var buttonLabel = button.querySelector("[data-button-label]") || button;
   var timeout = new AbortController();
   var timer;
   shopOrderPending = true;
   button.disabled = true;
-  button.textContent = "A registar encomenda…";
+  buttonLabel.textContent = "A registar encomenda…";
 
   try {
     await queueShopPromoQuote(true);
@@ -1334,7 +1336,7 @@ async function submitShopCheckout(event) {
     clearTimeout(timer);
     shopOrderPending = false;
     button.disabled = !shopStore || !shopCart.length;
-    button.textContent = "Confirmar encomenda";
+    buttonLabel.textContent = "Confirmar encomenda";
   }
 }
 

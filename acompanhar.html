@@ -11,12 +11,15 @@
     body { margin: 0; background: #f5f6f8; color: #17212b; font: 16px/1.5 system-ui, sans-serif; }
     main { width: min(100% - 32px, 490px); margin: clamp(24px, 8vh, 76px) auto; }
     .tracking-card { padding: clamp(18px, 5vw, 28px); border: 1px solid #e0e4ea; border-radius: 18px; background: #fff; }
-    h1 { margin: 0; font-size: clamp(24px, 6vw, 32px); line-height: 1.15; }
+    h1 { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; margin: 0; font-size: clamp(24px, 6vw, 32px); line-height: 1.15; }
     .tracking-store { color: #4c5f73; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
     .tracking-status { margin: 20px 0 5px; font-size: 20px; font-weight: 750; }
     .tracking-timing { margin: 6px 0; color: #4c5f73; overflow-wrap: anywhere; }
-    ol { margin: 20px 0; padding-inline-start: 22px; color: #4c5f73; }
-    li { padding: 4px 0 4px 5px; }
+    ol { margin: 20px 0; padding: 0; list-style: none; color: #4c5f73; }
+    h1 > .storefront-icon { --storefront-icon-size: 1.35em; color: #11396b; }
+    li { display: flex; align-items: center; gap: 9px; padding: 7px 0; }
+    li > .storefront-icon { padding: 5px; --storefront-icon-size: 28px; border-radius: 8px; background: #eef2f7; }
+    li[aria-current] > .storefront-icon { background: #e3edf9; }
     li[aria-current] { color: #11396b; font-weight: 750; }
     .tracking-notice { margin: 18px 0; }
     .tracking-notice:empty { display: none; }
@@ -24,6 +27,7 @@
     button:disabled { opacity: .6; cursor: wait; }
     button:focus-visible { outline: 2px solid #225897; outline-offset: 3px; }
   </style>
+  <link rel="stylesheet" href="CSS/storefront-icons.css">
   <script src="JS/supabase.js" defer></script>
   <script src="JS/storefront.js" defer></script>
   <script src="JS/acompanhar.js" defer></script>
@@ -32,19 +36,19 @@
   <main>
     <section class="tracking-card" aria-labelledby="tracking-title">
       <p class="tracking-store" id="tracking-store" hidden></p>
-      <h1 id="tracking-title">Acompanhar encomenda</h1>
+      <h1 id="tracking-title"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#package"></use></svg><span id="tracking-title-label">Acompanhar encomenda</span></h1>
       <div id="tracking-result" hidden>
         <p class="tracking-status" id="tracking-state" role="status"></p>
         <p class="tracking-timing" id="tracking-timing" hidden></p>
-        <ol id="tracking-progress" aria-label="Progresso da encomenda">
-          <li>Encomenda registada</li>
-          <li>Confirmação e preparação</li>
-          <li>Em distribuição</li>
-          <li>Entrega concluída</li>
+        <ol id="tracking-progress" role="list" aria-label="Progresso da encomenda">
+          <li><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#clipboard-list"></use></svg><span>Encomenda registada</span></li>
+          <li><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#package"></use></svg><span>Confirmação e preparação</span></li>
+          <li><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#truck"></use></svg><span>Em distribuição</span></li>
+          <li><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#package-check"></use></svg><span>Entrega concluída</span></li>
         </ol>
       </div>
       <p class="tracking-notice" id="tracking-notice" role="status">A consultar o estado…</p>
-      <button type="button" id="tracking-refresh">Actualizar estado</button>
+      <button type="button" id="tracking-refresh"><span class="storefront-icon-label"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#refresh-cw"></use></svg>Actualizar estado</span></button>
     </section>
   </main>
 </body>
