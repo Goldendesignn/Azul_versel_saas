@@ -8,6 +8,7 @@ var storefrontAnalytics = (function() {
   var timer;
   var sentView = false;
   var entry;
+  var incomingAd = new URLSearchParams(location.search).get("ad_id");
 
   function key() { return "azul_storefront_stats:" + organization; }
 
@@ -51,11 +52,15 @@ var storefrontAnalytics = (function() {
     clearTimeout(timer);
     if (!pending.length || mode === "no") return;
     var events = pending.splice(0, 20);
-    storefrontRpc("record_storefront_basic_counters", {
+    var args = {
       p_org_id: organization,
       p_source: visit?.source || entry.source,
       p_events: events
-    }, undefined, true).catch(function() {});
+    };
+    if (/^[0-9]{1,32}$/.test(incomingAd || "") && events.some(function(event) { return event.kind === "product_entry"; })) {
+      args.p_ad_id = incomingAd;
+    }
+    storefrontRpc("record_storefront_basic_counters", args, undefined, true).catch(function() {});
     if (pending.length) timer = setTimeout(flush, 0);
   }
 

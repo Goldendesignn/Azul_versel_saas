@@ -162,6 +162,7 @@ async function loadOnlineFinance(event) {
   var from = dates[0].value;
   var to = dates[1].value;
   resetOnlineMetaAds();
+  window.onlineAdPerformance?.reset();
   window.onlineStorefrontAnalytics?.reset();
   content.hidden = true;
   expense.hidden = true;
@@ -180,6 +181,7 @@ async function loadOnlineFinance(event) {
     status.textContent = "";
     expense.hidden = !canAccessAzulPage("depenses") || !canRunAzulAction("expense:create");
     loadOnlineMetaAds({ organization: organization, from: from, to: to });
+    window.onlineAdPerformance?.setPeriod({ organization: organization, from: from, to: to });
     window.onlineCampaigns?.report(organization, from, to, request);
     window.onlineStorefrontAnalytics?.setPeriod({ organization: organization, from: from, to: to });
   } catch (error) {

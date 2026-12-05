@@ -9708,6 +9708,8 @@ function renderOnlineProductList() {
         '<small>' + escapeDespesaHtml(display.category) + ' | Loja: ' + (Number(product.stockBoutique) || 0) + ' | Media: ' + display.mediaCount + '</small>' +
       '</div>' +
       '<div class="online-product-tools">' +
+        (onlineStoreSettings?.active && (onlineStoreSettings.product_ids || []).includes(id) ?
+          '<button type="button" class="filter-btn ghost" onclick="onlineSalesTools.openAdLink(\'' + escapeDespesaHtml(id) + '\')">Link para Meta Ads</button>' : '') +
         '<button type="button" class="filter-btn" onclick="openOnlineProductEditor(\'' + escapeDespesaHtml(id) + '\')">Modificar</button>' +
       '</div>' +
     '</article>';
@@ -10173,6 +10175,7 @@ function renderOnlineOrders() {
           '<strong>' + escapeDespesaHtml(order.order_number || "Encomenda") + '</strong>' +
           '<span class="online-order-status">' + escapeDespesaHtml(getOnlineOrderStatusLabel(order.status)) + '</span>' +
           '<span class="online-order-priority">' + escapeDespesaHtml(priority) + '</span>' +
+          (order.source === "whatsapp_manual" ? '<span class="online-order-priority">WhatsApp manual</span>' : '') +
         '</div>' +
         '<div class="online-order-meta">' +
           escapeDespesaHtml(order.customer_name || "Cliente") + ' | ' +
@@ -10192,6 +10195,7 @@ function renderOnlineOrders() {
         (order.checkout_delivery_fee != null ? '<br><small>Inclui entrega de ' + fmt(order.checkout_delivery_fee) + '</small>' : '') + '</div>' +
       renderOnlineOrderPlanForm(order) +
       renderOnlineOrderPayment(order) +
+      (window.onlineSalesTools?.renderOrderCosts(order) || "") +
       '<div class="online-order-actions">' +
         (waLink ? '<a href="' + waLink + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' : '') +
         renderOnlineOrderStatusButtons(order) +

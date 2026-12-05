@@ -72,8 +72,8 @@ function renderOnlineMetaAdsReport(report) {
       : '<p class="online-finance-note">A Meta não devolveu campanhas com atividade no período.</p>') +
     (report.campaigns.length > 100 ? '<p class="online-finance-note">A mostrar as 100 campanhas com maior gasto. Os totais incluem todas.</p>' : '') +
     '<details class="online-finance-help"><summary>Atribuir pedidos às campanhas</summary>' +
-    '<p>No campo <strong>Parâmetros do URL</strong> dos anúncios que levam à loja, adicione <code>campaign_id={{campaign.id}}</code>. ' +
-    'O Azul usa esse ID e o consentimento do visitante para atribuir o pedido. Uma encomenda só entra no CPA quando o pagamento é registado no Azul.</p>' +
+    '<p>Em <strong>Produtos → Link para Meta Ads</strong>, copie a ficha e os parâmetros do URL para o anúncio. ' +
+    'O Azul usa os IDs e o consentimento do visitante para atribuir o pedido. Uma encomenda entra no CPA após o registo do pagamento.</p>' +
     '<p>A Meta usa a data e a moeda da conta publicitária. O Azul usa a data do recebimento em Angola. Os gastos importados ficam neste relatório.</p></details>';
 }
 
@@ -147,6 +147,7 @@ async function runOnlineMetaAdsAction(context, action, credentials) {
   }[action]);
 
   var failure;
+  var adSyncError;
   try {
     var result = await supabaseClient.functions.invoke("sync-meta-ads", {
       body: Object.assign({ action: action, organization: context.organization, from: context.from, to: context.to }, credentials)
@@ -157,6 +158,8 @@ async function runOnlineMetaAdsAction(context, action, credentials) {
       failure = body && typeof body.error === "string" ? body.error : "Não foi possível atualizar a Meta. Tente novamente.";
     } else if (!result.data || result.data.ok !== true) {
       failure = "A Meta não confirmou a operação. Tente novamente.";
+    } else {
+      adSyncError = result.data.ad_sync_error;
     }
   } catch {
     failure = "Não foi possível atualizar a Meta. Tente novamente.";
@@ -174,6 +177,7 @@ async function runOnlineMetaAdsAction(context, action, credentials) {
     return;
   }
   if (action !== "sync") onlineMetaAdsElement("settings").open = false;
+  if (action !== "connect") window.onlineAdPerformance?.refresh(context,adSyncError);
   await loadOnlineMetaAds(context, { skipSync: action !== "connect", resetFields: action !== "sync" });
 }
 

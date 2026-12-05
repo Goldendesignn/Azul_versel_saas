@@ -18,6 +18,8 @@ type Credential = {
 type Insight = {
   campaign_id?: string;
   campaign_name?: string;
+  ad_id?: string;
+  ad_name?: string;
   spend?: string;
   impressions?: string;
   clicks?: string;
@@ -65,11 +67,13 @@ async function graph<T>(path: string, params: Record<string, string>, token: str
   throw new RequestError(502, "meta_unavailable", "A Meta está indisponível. Tente novamente.");
 }
 
-async function getCampaigns(credential: Credential, from: string, to: string) {
+async function getInsights(credential: Credential, from: string, to: string, level: "campaign" | "ad") {
   const results = new Map<string, object>();
+  const fields = ["campaign_id", "campaign_name", "account_currency", "spend", "impressions", "clicks", "inline_link_clicks"];
+  if (level === "ad") fields.push("ad_id", "ad_name");
   const params = {
-    fields: "campaign_id,campaign_name,account_currency,spend,impressions,clicks,inline_link_clicks",
-    level: "campaign",
+    fields: fields.join(","),
+    level,
     time_range: JSON.stringify({ since: from, until: to }),
     limit: "100",
   };
@@ -83,18 +87,21 @@ async function getCampaigns(credential: Credential, from: string, to: string) {
     );
     if (!Array.isArray(data.data)) break;
     for (const row of data.data) {
-      const id = row.campaign_id;
+      const id = level === "ad" ? row.ad_id : row.campaign_id;
       const spend = Number(row.spend ?? 0);
       const counts = [row.impressions, row.clicks, row.inline_link_clicks].map((value) => Number(value ?? 0));
       if (row.account_currency !== credential.currency) {
         throw new RequestError(409, "currency_changed", "A moeda da conta Meta mudou. Volte a ligar a conta.");
       }
-      if (!id || !/^\d{1,32}$/.test(id) || results.has(id) || !Number.isFinite(spend) || spend < 0 ||
+      if (!id || !/^\d{1,32}$/.test(id) || !/^\d{1,32}$/.test(row.campaign_id ?? "") ||
+          results.has(id) || !Number.isFinite(spend) || spend < 0 ||
           !counts.every((value) => Number.isSafeInteger(value) && value >= 0)) {
         throw new RequestError(502, "invalid_report", "A Meta devolveu um relatório inválido. Tente novamente.");
       }
+      const campaignName = String(row.campaign_name ?? "").slice(0, 255);
       results.set(id, {
-        campaign_id: id, name: String(row.campaign_name ?? "").slice(0, 255), spend,
+        ...(level === "ad" ? { ad_id: id, campaign_name: campaignName } : {}),
+        campaign_id: row.campaign_id, name: level === "ad" ? String(row.ad_name ?? "").slice(0, 255) : campaignName, spend,
         impressions: counts[0], clicks: counts[1], link_clicks: counts[2],
       });
     }
@@ -188,13 +195,20 @@ Deno.serve(async (request) => {
 
     const credential = await rpc<Credential | null>("get_online_meta_ads_credential", org);
     if (!credential) throw new RequestError(409, "no_account", "Ligue primeiro a conta publicitária Meta.");
-    const campaigns = await getCampaigns(credential, from, to);
+    const [campaigns, adReport] = await Promise.all([
+      getInsights(credential, from, to, "campaign"),
+      getInsights(credential, from, to, "ad").then(
+        (ads) => ({ ads, message: null }),
+        (error: unknown) => ({ ads: null, message: error instanceof RequestError ? error.message :
+          "Não foi possível importar os anúncios individuais. Experimente um período mais curto." }),
+      ),
+    ]);
     await rpc("get_online_meta_ads_report", reportArgs, true);
     const saved = await rpc<boolean>("save_online_meta_ads_report", {
-      ...reportArgs, p_version: credential.version, p_started_at: credential.started_at, p_campaigns: campaigns,
+      ...reportArgs, p_version: credential.version, p_started_at: credential.started_at, p_campaigns: campaigns, p_ads: adReport.ads,
     });
     if (!saved) throw new RequestError(409, "report_changed", "A ligação ou o relatório foi atualizado. Volte a aplicar o período.");
-    return reply({ ok: true });
+    return reply({ ok: true, ad_sync_error: adReport.message });
   } catch (error) {
     if (error instanceof RequestError) return reply({ error: error.message, code: error.code }, error.status);
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {

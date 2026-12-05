@@ -1,0 +1,85 @@
+.online-sales-dialog {
+  width: min(730px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+}
+.online-sales-dialog::backdrop { background: rgb(8 16 29 / 58%); }
+.online-sales-dialog [hidden] { display: none; }
+.online-sales-dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.online-sales-dialog-head h2 { margin: 0; font-size: 1.15rem; }
+.online-sales-dialog-footer {
+  top: auto;
+  bottom: 0;
+  border-bottom: 0;
+  border-top: 1px solid var(--border);
+}
+.online-sales-dialog-footer button { margin-inline-start: auto; }
+.online-sales-dialog-body { padding: 16px; }
+.online-ad-link-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 16px;
+}
+.online-ad-link-fields { display: grid; gap: 8px; justify-items: start; }
+.online-ad-link-fields label { width: 100%; }
+.online-ad-link-fields .online-finance-note { margin: 2px 0; }
+.online-sales-dialog label, .online-order-costs label { display: grid; gap: 4px; font-size: .86rem; font-weight: 650; }
+.online-sales-dialog .form-input, .online-order-costs .form-input { width: 100%; min-width: 0; margin: 0; }
+.online-ad-mobile-preview {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2, #f3f5f7);
+}
+.online-ad-mobile-preview h3 { margin: 0 0 10px; font-size: .9rem; }
+#online-ad-preview-content { display: grid; gap: 7px; overflow-wrap: anywhere; }
+#online-ad-preview-content img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.online-sales-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.online-sales-wide { grid-column: 1 / -1; }
+.online-whatsapp-items { display: grid; gap: 8px; margin-block: 12px 8px; }
+.online-whatsapp-item {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) 65px auto;
+  align-items: end;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#online-whatsapp-total { font-weight: 650; }
+#online-whatsapp-order-status:empty { display: none; }
+.online-order-costs { grid-column: 1 / -1; }
+.online-order-costs summary, .online-ad-performance summary { cursor: pointer; font-weight: 650; }
+.online-order-costs form { margin-top: 8px; }
+.online-order-costs small, .online-order-costs output { color: var(--text2); }
+.online-ad-performance small { display: block; margin-top: 3px; }
+.online-ad-performance .online-finance-table { margin: 8px 0 16px; }
+.online-ad-performance h4 { margin: 14px 0 6px; }
+@media (max-width: 540px) {
+  .online-ad-link-layout, .online-sales-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .online-ad-mobile-preview { max-width: 300px; }
+  .online-whatsapp-item { grid-template-columns: minmax(0, 1fr) 60px auto; }
+  .online-whatsapp-item label:first-child { grid-column: 1 / -1; }
+}

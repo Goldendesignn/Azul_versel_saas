@@ -129,6 +129,7 @@
   <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="stylesheet" href="CSS/storefront-icons.css">
   <link rel="stylesheet" href="CSS/storefront-delivery.css">
+  <link rel="stylesheet" href="CSS/online-sales-tools.css">
 </head>
 <body>
 <div id="app">
@@ -1807,6 +1808,7 @@
                 <option value="canceled">Canceladas</option>
               </select>
               <button type="button" class="filter-btn" onclick="loadOnlineOrders()">Atualizar</button>
+              <button type="button" class="filter-btn primary" onclick="onlineSalesTools.openWhatsAppOrder()">Nova encomenda WhatsApp</button>
             </div>
           </div>
 
@@ -2071,6 +2073,11 @@
             </details>
             <div id="online-meta-ads-report" hidden></div>
           </section>
+          <details class="online-finance-block online-ad-performance" id="online-ad-performance" hidden>
+            <summary>Anúncios e margem</summary>
+            <p class="online-finance-note" id="online-ad-performance-status" role="status"></p>
+            <div id="online-ad-performance-report"></div>
+          </details>
           <details class="online-finance-block online-storefront-analytics" id="online-storefront-analytics" hidden>
             <summary>Tráfego e desempenho por produto</summary>
             <div class="online-storefront-analytics-filters">
@@ -2117,6 +2124,63 @@
         </section>
       </div>
     </div>
+
+    <dialog class="online-sales-dialog" id="online-ad-link-dialog" aria-labelledby="online-ad-link-title">
+      <header class="online-sales-dialog-head">
+        <h2 id="online-ad-link-title">Link para Meta Ads</h2>
+        <button type="button" class="filter-btn ghost" onclick="this.closest('dialog').close()" aria-label="Fechar">×</button>
+      </header>
+      <div class="online-sales-dialog-body online-ad-link-layout">
+        <div class="online-ad-link-fields">
+          <label>URL do site <input class="form-input" id="online-ad-url" readonly></label>
+          <button type="button" class="filter-btn primary" onclick="onlineSalesTools.copyAdField('online-ad-url')">Copiar link da ficha</button>
+          <label>Parâmetros do URL <textarea class="form-input" id="online-ad-parameters" readonly rows="3"></textarea></label>
+          <button type="button" class="filter-btn" onclick="onlineSalesTools.copyAdField('online-ad-parameters')">Copiar parâmetros</button>
+          <p class="online-finance-note">Cole o link e os parâmetros nos campos correspondentes do anúncio na Meta.</p>
+          <a id="online-ad-preview-link" target="_blank" rel="noopener noreferrer">Abrir ficha pública</a>
+          <p id="online-ad-link-status" class="online-finance-note" role="status"></p>
+        </div>
+        <section class="online-ad-mobile-preview" aria-labelledby="online-ad-preview-title">
+          <h3 id="online-ad-preview-title">Prévia mobile</h3>
+          <div id="online-ad-preview-content"></div>
+        </section>
+      </div>
+    </dialog>
+
+    <dialog class="online-sales-dialog" id="online-whatsapp-order-dialog" aria-labelledby="online-whatsapp-title">
+      <form id="online-whatsapp-order-form">
+        <header class="online-sales-dialog-head">
+          <h2 id="online-whatsapp-title">Nova encomenda WhatsApp</h2>
+          <button type="button" class="filter-btn ghost" id="online-whatsapp-close" onclick="this.closest('dialog').close()" aria-label="Fechar">×</button>
+        </header>
+        <div class="online-sales-dialog-body">
+          <div class="online-sales-form-grid">
+            <label>Nome <input class="form-input" name="customer" required maxlength="120"></label>
+            <label>Número de WhatsApp <input class="form-input" name="phone" type="tel" placeholder="+244 923 000 000" required maxlength="32"></label>
+            <label class="online-sales-wide">Endereço e ponto de referência <textarea class="form-input" name="address" required maxlength="500" rows="2"></textarea></label>
+            <label>Bairro de entrega <select class="form-input" name="zone"></select></label>
+            <label id="online-whatsapp-other-zone" hidden>Nome do bairro <input class="form-input" name="area" maxlength="100"></label>
+          </div>
+          <div class="online-whatsapp-items" id="online-whatsapp-items"></div>
+          <button type="button" class="filter-btn ghost" id="online-whatsapp-add-item">Adicionar artigo</button>
+          <p id="online-whatsapp-total"></p>
+          <p id="online-whatsapp-order-status" role="status"></p>
+        </div>
+        <footer class="online-sales-dialog-head online-sales-dialog-footer">
+          <a class="filter-btn ghost" id="online-whatsapp-track-link" target="_blank" rel="noopener noreferrer" hidden>Abrir acompanhamento</a>
+          <button type="submit" class="filter-btn primary" id="online-whatsapp-submit">Registar encomenda</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <template id="online-whatsapp-item-template">
+      <div class="online-whatsapp-item">
+        <label>Produto <select class="form-input" data-item="product" required></select></label>
+        <label>Tamanho ou opção <select class="form-input" data-item="variation"></select></label>
+        <label>Qtd. <input type="number" class="form-input" data-item="quantity" min="1" max="99999" step="1" value="1" required></label>
+        <button type="button" class="filter-btn ghost" data-item="remove" aria-label="Remover artigo">×</button>
+      </div>
+    </template>
 
     <div class="overlay" id="onlineProductEditorOverlay">
       <div class="online-product-editor">
@@ -4083,6 +4147,8 @@
 <script src="JS/storefront-promotions.js"></script>
 <script src="JS/luanda-delivery-places.js"></script>
 <script src="JS/online-delivery-zones.js"></script>
+<script src="JS/online-sales-tools.js"></script>
+<script src="JS/online-ad-performance.js"></script>
 <script src="JS/core.js"></script>
 <script src="JS/online-banner-studio.js"></script>
 <script src="JS/online-campaigns.js"></script>
