@@ -1982,16 +1982,25 @@
                   </label>
                 </div>
                 <div class="online-delivery-place-fields">
-                  <label>Bairro ou zona<select class="form-input" id="online-delivery-name-choice" required></select></label>
+                  <label id="online-delivery-name-single">Bairro ou zona<select class="form-input" id="online-delivery-name-choice" required></select></label>
                   <label id="online-delivery-name-manual" hidden>Nome do bairro ou da zona
                     <input class="form-input" type="text" maxlength="100" id="online-delivery-name" placeholder="Ex.: Zona Norte">
                   </label>
+                  <button type="button" class="filter-btn ghost" id="online-delivery-multiple-toggle" aria-controls="online-delivery-multiple" aria-expanded="false" hidden>Selecionar vários bairros</button>
                 </div>
+                <fieldset class="online-delivery-multiple" id="online-delivery-multiple" tabindex="-1" hidden>
+                  <legend>Bairros com a mesma tarifa e prazo</legend>
+                  <p id="online-delivery-multiple-help"></p>
+                  <div class="online-delivery-bairro-list" id="online-delivery-bairros"></div>
+                  <label>Outros bairros ou zonas
+                    <textarea class="form-input" rows="2" maxlength="4040" id="online-delivery-other-bairros" placeholder="Escreva um nome por linha (opcional)"></textarea>
+                  </label>
+                </fieldset>
                 <label>Tipo de tarifa<select class="form-input" id="online-delivery-mode"><option value="fixed">Preço fixo</option><option value="free">Grátis</option><option value="quote">A confirmar</option></select></label>
                 <label id="online-delivery-fee-field">Tarifa (Kz)<input class="form-input" type="text" inputmode="decimal" maxlength="20" id="online-delivery-fee" placeholder="Ex.: 500"></label>
                 <label>Prazo estimado<input class="form-input" type="text" maxlength="80" id="online-delivery-eta" placeholder="Ex.: 1 dia ou no mesmo dia"></label>
               </div>
-              <label>Bairros incluídos ou nomes alternativos
+              <label id="online-delivery-aliases-field">Bairros incluídos ou nomes alternativos
                 <textarea class="form-input" rows="2" maxlength="1000" id="online-delivery-aliases" placeholder="Um nome por linha (opcional)"></textarea>
               </label>
               <div class="online-delivery-preview">

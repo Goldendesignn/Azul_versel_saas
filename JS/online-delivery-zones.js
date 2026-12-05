@@ -129,7 +129,7 @@ var onlineDeliveryZones = (function() {
 
   function syncManualPlace(field) {
     var isCustom = element(field + "-choice").value === customPlace;
-    element(field + "-manual").hidden = !isCustom;
+    element(field + "-manual").hidden = !isCustom || (field === "name" && editing.multiple);
     element(field).required = isCustom;
     return isCustom;
   }
@@ -146,6 +146,47 @@ var onlineDeliveryZones = (function() {
       "Escrever outro bairro ou zona");
   }
 
+  function renderBairroChecklist(selected) {
+    var municipality = element("municipality-choice").value;
+    var places = placesByMunicipality[municipality] || [];
+    var sortedPlaces = places.slice().sort(function(a,b) { return a.localeCompare(b,"pt"); });
+    element("multiple-help").textContent = places.length ?
+      "Marque os bairros que quer adicionar." : "Selecione um município de Luanda ou escreva os nomes abaixo.";
+    element("bairros").replaceChildren(...sortedPlaces.map(function(place) {
+      var label = document.createElement("label");
+      var checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = place;
+      checkbox.disabled = editing.existing.has(storefrontDeliverySearchKey(place));
+      checkbox.checked = !checkbox.disabled && selected === place;
+      label.append(checkbox,place + (checkbox.disabled ? " (já configurado)" : ""));
+      return label;
+    }));
+  }
+
+  function multipleNames() {
+    var selected = Array.from(element("bairros").querySelectorAll("input:checked"),function(field) { return field.value; });
+    var typed = element("other-bairros").value.split(/\r?\n/).map(function(name) { return name.trim(); }).filter(Boolean);
+    var names = new Map();
+    selected.concat(typed).forEach(function(name) {
+      var key = storefrontDeliverySearchKey(name);
+      if (!names.has(key)) names.set(key,name);
+    });
+    return Array.from(names.values());
+  }
+
+  function setMultiple(multiple) {
+    editing.multiple = multiple;
+    element("multiple-toggle").setAttribute("aria-expanded",String(multiple));
+    element("multiple-toggle").textContent = multiple ? "Voltar à seleção individual" : "Selecionar vários bairros";
+    element("multiple").hidden = !multiple;
+    element("name-single").hidden = multiple;
+    element("aliases-field").hidden = multiple;
+    syncManualPlace("name");
+    if (multiple) renderBairroChecklist(placeField("name").value.trim());
+    renderPreview();
+  }
+
   function renderPreview() {
     var mode = element("mode").value;
     element("fee-field").hidden = mode !== "fixed";
@@ -153,7 +194,15 @@ var onlineDeliveryZones = (function() {
     var name = placeField("name").value.trim() || "Bairro ou zona";
     var fee = selectedFee();
     var eta = element("eta").value.trim() || "Prazo a confirmar";
-    element("preview").textContent = name + " · " + (Number.isNaN(fee) ? "Tarifa por indicar" : tariffLabel(fee)) + " · " + eta;
+    var count = 1;
+    if (editing.multiple) {
+      var names = multipleNames();
+      count = names.length;
+      name = count > 1 ? count + " bairros ou zonas" : names[0] || "Bairros ou zonas";
+    }
+    element("save").textContent = count > 1 ? "Guardar " + count + " zonas" : "Guardar zona";
+    var price = Number.isNaN(fee) ? "Tarifa por indicar" : tariffLabel(fee);
+    element("preview").textContent = name + " · " + price + (count > 1 ? " por zona" : "") + " · " + eta;
   }
 
   function open(index) {
@@ -161,7 +210,13 @@ var onlineDeliveryZones = (function() {
     var row = state.zones[index];
     var zone = row && storefrontDeliveryZones({delivery_zones:[row]})[0];
     if ((!zone && index !== null) || (index === null && state.zones.length >= maximum)) return;
-    editing = { index:index, organization:state.organization, base:state.zones };
+    var existing = new Map();
+    displayZones(state.zones).filter(function(item) { return item.index !== index; }).forEach(function(item) {
+      [item.zone.name].concat(item.zone.aliases).forEach(function(label) {
+        existing.set(storefrontDeliverySearchKey(label),item.zone.name);
+      });
+    });
+    editing = { index:index, organization:state.organization, base:state.zones, existing:existing, multiple:false };
     element("editor-title").textContent = zone ? "Editar zona" : "Adicionar zona";
     fillPlaceChoices("municipality",Object.keys(placesByMunicipality),zone?.municipality || "",
       "Selecionar município", "Escrever outro município");
@@ -170,12 +225,14 @@ var onlineDeliveryZones = (function() {
     element("mode").value = zone ? tariffType(zone.fee) : "fixed";
     element("eta").value = zone?.eta || "";
     element("aliases").value = (zone?.aliases || []).join("\n");
+    element("other-bairros").value = "";
+    element("multiple-toggle").hidden = !!zone;
     element("remove").hidden = !zone;
     element("remove").dataset.confirm = "";
     element("remove").textContent = "Remover zona";
     editor.querySelectorAll("[aria-invalid]").forEach(function(field) { field.removeAttribute("aria-invalid"); });
     showStatus("");
-    renderPreview();
+    setMultiple(false);
     editor.showModal();
     element("municipality-choice").focus();
   }
@@ -186,56 +243,63 @@ var onlineDeliveryZones = (function() {
     showStatus(message);
   }
 
-  function readZone() {
+  function readZones() {
     var nameField = placeField("name");
-    var name = nameField.value.trim();
+    var names = editing.multiple ? multipleNames() : [nameField.value.trim()].filter(Boolean);
+    var locationField = editing.multiple ? element("multiple") : nameField;
     var municipality = placeField("municipality").value.trim();
     var eta = element("eta").value.trim();
-    var aliases = element("aliases").value.split(/\r?\n/).map(function(alias) { return alias.trim(); }).filter(Boolean);
+    var aliasField = element("aliases");
+    var aliases = editing.multiple ? [] : aliasField.value.split(/\r?\n/).map(function(alias) { return alias.trim(); }).filter(Boolean);
     var fee = selectedFee();
     if (element("municipality-choice").value === customPlace && !municipality) {
       invalid(element("municipality"),"Escreva o nome do município ou deixe a lista sem seleção.");
       return;
     }
-    if (!name) { invalid(nameField,"Indique o nome do bairro ou da zona."); return; }
+    if (!names.length) { invalid(locationField,"Indique pelo menos um bairro ou zona."); return; }
+    if (names.some(function(name) { return name.length > 100; })) {
+      invalid(editing.multiple ? element("other-bairros") : nameField,"Use até 100 caracteres por bairro ou zona.");
+      return;
+    }
+    if (editing.index === null && editing.base.length + names.length > maximum) {
+      var remaining = maximum - editing.base.length;
+      invalid(locationField,"Pode adicionar mais " + remaining + (remaining === 1 ? " zona" : " zonas") + " nesta loja.");
+      return;
+    }
     if (Number.isNaN(fee) || fee > 1000000000) { invalid(element("fee"),"Indique uma tarifa válida em Kz."); return; }
     if (aliases.length > 12 || aliases.some(function(alias) { return alias.length > 80; })) {
-      invalid(element("aliases"),"Use até 12 nomes, com até 80 caracteres cada.");
+      invalid(aliasField,"Use até 12 nomes, com até 80 caracteres cada.");
       return;
     }
-    var existing = new Map();
-    displayZones(editing.base).filter(function(row) { return row.index !== editing.index; }).forEach(function(row) {
-      [row.zone.name].concat(row.zone.aliases).forEach(function(label) {
-        existing.set(storefrontDeliverySearchKey(label),row.zone.name);
-      });
-    });
-    var duplicate = [name].concat(aliases).findIndex(function(alias) { return existing.has(storefrontDeliverySearchKey(alias)); });
-    if (duplicate >= 0) {
-      var label = duplicate ? aliases[duplicate-1] : name;
-      invalid(duplicate ? element("aliases") : nameField,'O nome "' + label + '" já pertence à zona "' + existing.get(storefrontDeliverySearchKey(label)) + '".');
+    var duplicate = names.concat(aliases).find(function(name) { return editing.existing.has(storefrontDeliverySearchKey(name)); });
+    if (duplicate) {
+      var duplicateField = editing.multiple ? element("other-bairros") : names.includes(duplicate) ? nameField : aliasField;
+      invalid(duplicateField,'O nome "' + duplicate + '" já pertence à zona "' + editing.existing.get(storefrontDeliverySearchKey(duplicate)) + '".');
       return;
     }
-    var seen = new Set([storefrontDeliverySearchKey(name)]);
+    var seen = new Set([storefrontDeliverySearchKey(names[0])]);
     aliases = aliases.filter(function(alias) {
       var key = storefrontDeliverySearchKey(alias);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-    return { name:name, fee:fee, ...(eta ? { eta:eta } : {}), ...(municipality ? { municipality:municipality } : {}),
-      ...(aliases.length ? { aliases:aliases } : {}) };
+    return names.map(function(name) {
+      return { name:name, fee:fee, ...(eta ? { eta:eta } : {}), ...(municipality ? { municipality:municipality } : {}),
+        ...(aliases.length ? { aliases:aliases } : {}) };
+    });
   }
 
-  async function save(zone) {
+  async function save(zones) {
     var pending = editing;
     if (!pending || state.saving || pending.organization !== getAzulOrganizationId()) return;
     var next = pending.base.slice();
-    if (pending.index === null) next.push(zone);
-    else if (!zone) next.splice(pending.index,1);
-    else next[pending.index] = zone;
+    if (pending.index === null) next.push(...zones);
+    else if (!zones.length) next.splice(pending.index,1);
+    else next[pending.index] = zones[0];
     state.saving = true;
     [element("close"),element("remove"),element("save")].forEach(function(button) { button.disabled = true; });
-    showStatus("A guardar zona…");
+    showStatus(zones.length > 1 ? "A guardar zonas…" : "A guardar zona…");
     try {
       var result = await supabaseClient.rpc("save_online_delivery_zones",{
         p_org_id:pending.organization,p_zones:next,p_expected_zones:pending.base
@@ -254,7 +318,12 @@ var onlineDeliveryZones = (function() {
         }));
       } catch (error) {}
       editor.close();
-      var message = !zone ? "Zona removida." : state.active ? "Zona guardada e disponível na loja." : "Zona guardada. Estará disponível quando ativar a loja.";
+      var message = !zones.length ? "Zona removida." :
+        zones.length === 1 ? "Zona guardada." : zones.length + " zonas guardadas.";
+      if (zones.length) {
+        message += state.active ? (zones.length === 1 ? " Já disponível na loja." : " Já disponíveis na loja.") :
+          " As tarifas aparecem na loja quando esta estiver ativa.";
+      }
       renderList(message);
     } catch (error) {
       showStatus(error.message || "Não foi possível guardar a zona.");
@@ -277,9 +346,14 @@ var onlineDeliveryZones = (function() {
     });
     element("close").addEventListener("click",function() { editor.close(); });
     editor.addEventListener("cancel",function(event) { if (state.saving) event.preventDefault(); });
+    element("multiple-toggle").addEventListener("click",function() {
+      showStatus("");
+      setMultiple(!editing.multiple);
+    });
     element("municipality-choice").addEventListener("change",function() {
       var name = element("name-choice").value === customPlace ? element("name").value : "";
       fillBairroChoices(name);
+      if (editing.multiple) renderBairroChecklist("");
       if (syncManualPlace("municipality")) element("municipality").focus();
       renderPreview();
     });
@@ -289,6 +363,7 @@ var onlineDeliveryZones = (function() {
     });
     element("form").addEventListener("input",function(event) {
       event.target.removeAttribute("aria-invalid");
+      element("multiple").removeAttribute("aria-invalid");
       showStatus("");
       element("remove").dataset.confirm = "";
       element("remove").textContent = "Remover zona";
@@ -296,12 +371,12 @@ var onlineDeliveryZones = (function() {
     });
     element("form").addEventListener("submit",function(event) {
       event.preventDefault();
-      var zone = readZone();
-      if (zone) save(zone);
+      var zones = readZones();
+      if (zones) save(zones);
     });
     element("remove").addEventListener("click",function(event) {
       var button = event.currentTarget;
-      if (button.dataset.confirm === "true") save(null);
+      if (button.dataset.confirm === "true") save([]);
       else {
         button.dataset.confirm = "true";
         button.textContent = "Confirmar remoção";

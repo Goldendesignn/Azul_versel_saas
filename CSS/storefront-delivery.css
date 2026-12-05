@@ -156,6 +156,39 @@
 .online-delivery-editor-body { padding: 12px 15px; }
 .online-delivery-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-bottom: 9px; }
 .online-delivery-place-fields { display: grid; align-content: start; min-width: 0; gap: 7px; }
+#online-delivery-multiple-toggle { min-height: 38px; justify-self: start; text-align: start; }
+.online-delivery-multiple {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 4px 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.online-delivery-multiple legend { padding-inline: 4px; font-size: .85rem; font-weight: 650; }
+.online-delivery-multiple p { margin: 0; font-size: .83rem; color: var(--text2); }
+.online-delivery-bairro-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr));
+  gap: 4px 8px;
+  max-height: 180px;
+  overflow: auto;
+  margin-block: 6px;
+}
+.online-delivery-bairro-list:empty { display: none; }
+.online-delivery-bairro-list label {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 7px;
+  gap: 8px;
+  border-radius: 6px;
+  background: var(--surface2,#f3f5f7);
+  overflow-wrap: anywhere;
+}
+.online-delivery-bairro-list input { flex: none; width: 17px; height: 17px; margin: 0; }
+.online-delivery-bairro-list label:has(:disabled) { color: var(--text2); }
+.online-delivery-multiple > label { margin-top: 8px; }
 .online-delivery-editor [aria-invalid="true"] { border-color: var(--red); }
 .online-delivery-preview { margin-top: 10px; padding: 8px; border-radius: 8px; background: var(--surface2,#f3f5f7); font-size: .83rem; overflow-wrap: anywhere; }
 .online-delivery-preview p { margin: 4px 0 0; color: var(--text2); }
