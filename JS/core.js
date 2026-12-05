@@ -8936,6 +8936,7 @@ function getOnlineStoreSetupErrorMessage(error) {
 
 function refreshOnlineStoreModule() {
   loadOnlineStoreSettings(true);
+  if (onlineCurrentTab === "campaigns") window.onlineCampaigns?.load();
   if (onlineCurrentTab === "orders") loadOnlineOrders();
   if (onlineCurrentTab === "finance" && typeof loadOnlineFinance === "function") loadOnlineFinance();
 }
@@ -8943,7 +8944,7 @@ function refreshOnlineStoreModule() {
 function switchOnlineTab(tab, btn) {
   onlineCurrentTab = tab || "config";
 
-  ["config", "products", "orders", "finance"].forEach(function(name) {
+  ["config", "products", "campaigns", "orders", "finance"].forEach(function(name) {
     var panel = document.getElementById("online-panel-" + name);
     var tabBtn = document.getElementById("online-tab-" + name);
     if (panel) panel.style.display = name === onlineCurrentTab ? "" : "none";
@@ -8957,6 +8958,7 @@ function switchOnlineTab(tab, btn) {
   if (onlineCurrentTab === "products") {
     renderOnlineProductList();
   }
+  if (onlineCurrentTab === "campaigns") window.onlineCampaigns?.load();
 
   if (onlineCurrentTab === "orders") {
     loadOnlineOrders();
@@ -10208,6 +10210,8 @@ function renderOnlineOrders() {
         '<div class="online-order-items">' + (itemText || "Sem itens") + '</div>' +
       '</div>' +
       '<div class="online-order-total">' + fmt(Number(order.total || 0) + Number(order.checkout_delivery_fee || 0)) +
+        (Number(order.checkout_discount) > 0 ? '<br><small>Desconto de ' + fmt(order.checkout_discount) + '</small>' : '') +
+        (Number(order.checkout_delivery_discount) > 0 ? '<br><small>Entrega oferecida</small>' : '') +
         (order.checkout_delivery_fee != null ? '<br><small>Inclui entrega de ' + fmt(order.checkout_delivery_fee) + '</small>' : '') + '</div>' +
       renderOnlineOrderPlanForm(order) +
       renderOnlineOrderPayment(order) +

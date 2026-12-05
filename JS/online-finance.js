@@ -123,6 +123,8 @@ function renderOnlineFinanceReport(report) {
     : "As vistas e adições surgem à medida que os primeiros eventos são registados.";
 
   return renderOnlineOrderIndicators(report) + '<dl class="online-finance-kpis">' + cards + '</dl>' +
+    '<section class="online-finance-block" id="online-campaign-report"><h3>Resultados das promoções</h3>' +
+      '<p class="online-finance-note" role="status">A carregar campanhas…</p></section>' +
     '<div class="online-finance-split"><section class="online-finance-block"><h3>Atividade medida pelo Pixel Meta</h3>' +
       '<dl class="online-finance-pairs"><div><dt>Vistas de produto</dt><dd>' + counts(report.product_views) + '</dd></div>' +
       '<div><dt>Adições ao carrinho</dt><dd>' + counts(report.cart_adds) + '</dd></div>' +
@@ -178,6 +180,7 @@ async function loadOnlineFinance(event) {
     status.textContent = "";
     expense.hidden = !canAccessAzulPage("depenses") || !canRunAzulAction("expense:create");
     loadOnlineMetaAds({ organization: organization, from: from, to: to });
+    window.onlineCampaigns?.report(organization, from, to, request);
     window.onlineStorefrontAnalytics?.setPeriod({ organization: organization, from: from, to: to });
   } catch (error) {
     if (request !== onlineFinanceRequest || organization !== getAzulOrganizationId()) return;

@@ -421,14 +421,17 @@ function getShopDeliveryQuote() {
 function updateShopDeliveryTotals() {
   var subtotal = getShopCartTotal();
   var quote = getShopDeliveryQuote();
-  var fee = quote.fee;
+  var promotion = currentShopPromoQuote();
+  var discount = Number(promotion?.discount) || 0;
+  var fee = quote.fee == null ? null : Math.max(quote.fee - (Number(promotion?.delivery_discount) || 0), 0);
   document.getElementById("shopItemsTotal").textContent = shopMoney(subtotal);
-  document.getElementById("shopItemsLine").hidden = fee == null;
+  document.getElementById("shopItemsLine").hidden = fee == null && !discount;
   document.getElementById("shopDeliveryFee").textContent = fee == null ? "A confirmar" : (fee === 0 ? "Grátis" : shopMoney(fee));
   var eta = document.getElementById("shopDeliveryEta");
   if (eta) eta.textContent = quote.eta || "A confirmar";
   document.getElementById("shopPayableLabel").textContent = fee == null ? "Subtotal dos produtos" : "Total a pagar na entrega";
-  document.getElementById("shopPayableTotal").textContent = shopMoney(subtotal + (fee || 0));
+  document.getElementById("shopPayableTotal").textContent = shopMoney(subtotal - discount + (fee || 0));
+  renderShopPromoFeedback(promotion, quote, subtotal);
 }
 
 function restoreShopCheckoutDraft() {
@@ -454,6 +457,7 @@ function saveShopCheckoutDraft() {
     sessionStorage.setItem(key + ":delivery", draft.shopCustomerArea);
   } catch (error) {}
   updateShopDeliveryTotals();
+  queueShopPromoQuote();
 }
 
 function productSearchText(product) {
@@ -478,6 +482,8 @@ function getShopStockStatus(product) {
   if (stock <= 0) {
     return { className: "is-out", label: "Esgotado", text: "Produto sem stock" };
   }
+  var scarcity = storefrontPromotions.stock(shopPromotions, product);
+  if (scarcity) return { className: "is-low", label: "Stock baixo", text: scarcity };
   if (shopStore && shopStore.show_stock && stock > 0 && stock <= 3) {
     return { className: "is-low", label: "Poucas unidades", text: stock + " disponivel" };
   }
@@ -720,6 +726,7 @@ function applyShopPayload(data, filter) {
   renderShopProducts();
   renderShopCart();
   storefrontMeta.activate(shopStore);
+  ensureShopPromotions();
   if (!shopCartOpenedFromUrl && shopParam("cart") === "open") {
     shopCartOpenedFromUrl = true;
     openShopCart();
@@ -734,7 +741,7 @@ function shopProductUrl(id) {
   if (org) url.searchParams.set("org", org);
   if (slug) url.searchParams.set("loja", slug);
   url.searchParams.set("produto", id);
-  return url.toString();
+  return storefrontPromotions.passParams(url).toString();
 }
 
 function saveShopBrowseState() {
@@ -813,34 +820,7 @@ function renderShopProducts(append, startIndex) {
 
   startIndex = append ? startIndex : 0;
   var sliceToRender = list.slice(startIndex, visibleCount);
-  var html = sliceToRender.map(function(product, i) {
-    var globalIndex = startIndex + i;
-    var id = shopEscape(product.id);
-    var name = shopEscape(product.name || "");
-    var detailUrl = shopEscape(shopProductUrl(product.id));
-    var category = shopEscape(product.category || "Produto");
-    var status = getShopStockStatus(product);
-    var isOut = status.className === "is-out";
-    var image = renderShopProductMedia(product, name, globalIndex);
-
-    return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '">' +
-      '<div class="shop-product-media-wrap">' +
-        image +
-        (isShopProductPromo(product) ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(product.sale_price, getShopRegularPrice(product)) + '</span>' : '') +
-        '<span class="shop-stock-badge ' + status.className + '">' + shopEscape(status.label) + '</span>' +
-      '</div>' +
-      '<div class="shop-product-info">' +
-        '<strong title="' + name + '">' + name + '</strong>' +
-        '<small title="' + category + '">' + category + '</small>' +
-        '<span class="shop-product-stock-text">' + shopEscape(status.text) + '</span>' +
-        renderShopProductPrice(product) +
-      '</div>' +
-      '<div class="shop-product-actions">' +
-        '<a class="shop-view-btn" data-product-id="' + id + '" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label">Ver produto <span aria-hidden="true">&rarr;</span></span></a>' +
-        '<button type="button" class="shop-add-card-btn" onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' + (isOut ? 'Esgotado' : 'Adicionar') + '</button>' +
-      '</div>' +
-    '</article>';
-  }).join("");
+  var html = sliceToRender.map(function(product, i) { return renderShopProductCard(product, startIndex + i); }).join("");
 
   if (append) {
     var oldBtn = container.querySelector(".shop-load-more-btn");
@@ -856,6 +836,36 @@ function renderShopProducts(append, startIndex) {
       '<button type="button" class="shop-load-more-btn" data-shop-more onclick="loadMoreShopProducts()">Carregar mais produtos</button>');
   }
   if (!shopPageLoading) observeShopLoadMore();
+}
+
+function renderShopProductCard(product, globalIndex) {
+    var id = shopEscape(product.id);
+    var name = shopEscape(product.name || "");
+    var detailUrl = shopEscape(shopProductUrl(product.id));
+    var category = shopEscape(product.category || "Produto");
+    var status = getShopStockStatus(product);
+    var isOut = status.className === "is-out";
+    var image = renderShopProductMedia(product, name, globalIndex);
+    var offer = isOut ? null : storefrontPromotions.productOffer(shopPromotions, product, "shop");
+
+    return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '">' +
+      '<div class="shop-product-media-wrap">' +
+        image +
+        (isShopProductPromo(product) ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(product.sale_price, getShopRegularPrice(product)) + '</span>' : '') +
+        '<span class="shop-stock-badge ' + status.className + '">' + shopEscape(status.label) + '</span>' +
+      '</div>' +
+      '<div class="shop-product-info">' +
+        '<strong title="' + name + '">' + name + '</strong>' +
+        '<small title="' + category + '">' + category + '</small>' +
+        '<span class="shop-product-stock-text">' + shopEscape(status.text) + '</span>' +
+        renderShopProductPrice(product) +
+        (offer ? '<small class="storefront-offer-card-note">' + shopEscape(storefrontPromotions.offerTerms(offer)) + '</small>' : '') +
+      '</div>' +
+      '<div class="shop-product-actions">' +
+        '<a class="shop-view-btn" data-product-id="' + id + '" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label">Ver produto <span aria-hidden="true">&rarr;</span></span></a>' +
+        '<button type="button" class="shop-add-card-btn" onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' + (isOut ? 'Esgotado' : 'Adicionar') + '</button>' +
+      '</div>' +
+    '</article>';
 }
 
 async function loadMoreShopProducts() {
@@ -1075,6 +1085,7 @@ function renderShopCart() {
   document.getElementById("shopCart").classList.toggle("has-items", !!qty);
   document.getElementById("shopCartFooter").hidden = !qty;
   updateShopDeliveryTotals();
+  queueShopPromoQuote();
   if (qty) document.getElementById("shopOrderConfirmation").hidden = true;
   if (btn) btn.disabled = shopOrderPending || !shopStore || !shopCart.length;
 
@@ -1117,7 +1128,7 @@ function makeShopCheckoutItems() {
   });
 }
 
-async function getShopRequest(org, customer, items, delivery) {
+async function getShopRequest(org, customer, items, delivery, offer) {
   var input = new TextEncoder().encode(JSON.stringify([org, customer, items]));
   var digest = await crypto.subtle.digest("SHA-256", input);
   var fingerprint = Array.from(new Uint8Array(digest), function(byte) {
@@ -1131,7 +1142,7 @@ async function getShopRequest(org, customer, items, delivery) {
   } catch (e) {}
 
   if (!attempt || attempt.fingerprint !== fingerprint) {
-    attempt = { fingerprint: fingerprint, id: crypto.randomUUID(), delivery: delivery };
+    attempt = { fingerprint: fingerprint, id: crypto.randomUUID(), delivery: delivery, offer: offer };
   }
   if (!attempt.trackingKey) {
     attempt.trackingKey = Array.from(crypto.getRandomValues(new Uint8Array(32)), function(byte) {
@@ -1218,17 +1229,20 @@ async function submitShopCheckout(event) {
     return;
   }
 
-  var items = makeShopCheckoutItems();
-  var delivery = getShopDeliveryQuote();
   var button = document.getElementById("shopWhatsappBtn");
   var timeout = new AbortController();
-  var timer = setTimeout(function() { timeout.abort(); }, 15000);
+  var timer;
   shopOrderPending = true;
   button.disabled = true;
   button.textContent = "A registar encomenda…";
 
   try {
-    var attempt = await getShopRequest(org, customer, items, delivery);
+    await queueShopPromoQuote(true);
+    var items = makeShopCheckoutItems();
+    var delivery = getShopDeliveryQuote();
+    var offer = shopCheckoutOffer();
+    var attempt = await getShopRequest(org, customer, items, delivery, offer);
+    timer = setTimeout(function() { timeout.abort(); }, 15000);
     var args = {
       p_org_id: org,
       p_request_id: attempt.id,
@@ -1249,11 +1263,18 @@ async function submitShopCheckout(event) {
       }, args);
       var source = window.storefrontAnalytics?.checkoutSource();
       try {
-        data = await storefrontRpc("submit_storefront_order_tracked", Object.assign({
-          p_source: source || null, p_tracking_key: attempt.trackingKey
+        data = await storefrontRpc("submit_storefront_campaign_order", Object.assign({
+          p_source: source || null, p_tracking_key: attempt.trackingKey, p_offer: attempt.offer || offer
         }, checkout), timeout.signal);
       } catch (error) {
-        if (error.code !== "PGRST202") throw error;
+        if (error.code !== "PGRST202" || offer.awards.length || offer.code) throw error;
+        try {
+          data = await storefrontRpc("submit_storefront_order_tracked", Object.assign({
+            p_source: source || null, p_tracking_key: attempt.trackingKey
+          }, checkout), timeout.signal);
+        } catch (legacyError) {
+          if (legacyError.code !== "PGRST202") throw legacyError;
+        }
       }
       if (!data && source) {
         try {
@@ -1273,10 +1294,16 @@ async function submitShopCheckout(event) {
     if (!data) data = await storefrontRpc("submit_online_order", args, timeout.signal);
 
     if (!data.ok) {
-      if (data.error === "delivery_quote") {
+      if (data.error === "campaign_quote") {
+        applyShopPromoQuote(data.quote);
+        attempt.offer = shopCheckoutOffer();
+        try { sessionStorage.setItem("azul_checkout_request_" + org, JSON.stringify(attempt)); } catch (e) {}
+        setShopFormError(data.message);
+      } else if (data.error === "delivery_quote") {
         shopLastAttempt = null;
         try { sessionStorage.removeItem("azul_checkout_request_" + org); } catch (e) {}
         setShopDeliveryZones(storefrontDeliveryZones({ delivery_zones: data.delivery_zones }));
+        queueShopPromoQuote(false, true);
         setShopFormError(data.message);
       } else if (Array.isArray(data.changes) && data.changes.length) showShopCartChanges(data.changes);
       else setShopFormError(data.message || "Não foi possível registar a encomenda.");
@@ -1314,6 +1341,7 @@ async function submitShopCheckout(event) {
 function openShopCart() {
   var cart = document.getElementById("shopCart");
   if (!cart.open) cart.showModal();
+  queueShopPromoQuote(false, true);
 }
 
 function refreshShopFilters() {
@@ -1359,6 +1387,10 @@ window.addEventListener("storage", function(event) {
   try {
     var payload = JSON.parse(event.newValue || "{}");
     if (shouldReloadShopForSettingsUpdate(payload)) {
+      if (payload.campaigns_changed) {
+        ensureShopPromotions(true);
+        return;
+      }
       loadShop();
     }
   } catch (e) {}
@@ -1380,7 +1412,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if (event.target === cart) cart.close();
   });
   bindShopSearchInput();
-  document.getElementById("shopProducts").addEventListener("click", function(event) {
+  document.querySelector(".shop-shell").addEventListener("click", function(event) {
     var link = event.target.closest("a.shop-view-btn");
     if (!link) return;
     window.storefrontAnalytics?.track("catalog_click", link.dataset.productId, true);

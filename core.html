@@ -126,6 +126,7 @@
 </script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="CSS/core.css">
+  <link rel="stylesheet" href="CSS/storefront-promotions.css">
 </head>
 <body>
 <div id="app">
@@ -1607,6 +1608,7 @@
         <div class="online-tabs">
           <button type="button" class="mode-btn active" id="online-tab-config" onclick="switchOnlineTab('config', this)">Configuracao</button>
           <button type="button" class="mode-btn" id="online-tab-products" onclick="switchOnlineTab('products', this)">Produtos</button>
+          <button type="button" class="mode-btn" id="online-tab-campaigns" onclick="switchOnlineTab('campaigns', this)">Campanhas e promoções</button>
           <button type="button" class="mode-btn" id="online-tab-orders" onclick="switchOnlineTab('orders', this)">Encomendas</button>
           <button type="button" class="mode-btn" id="online-tab-finance" onclick="switchOnlineTab('finance', this)">Finanças e análise</button>
         </div>
@@ -1615,6 +1617,7 @@
           <div class="online-store-grid">
           <section class="online-store-card">
             <div class="card-title">Configuracao da loja</div>
+            <button type="button" class="filter-btn ghost online-campaign-settings-link" onclick="switchOnlineTab('campaigns')">Configurar campanhas e promoções</button>
             <div class="online-store-form">
               <label class="online-store-toggle">
                 <input type="checkbox" id="online-active">
@@ -1847,6 +1850,95 @@
             <div class="empty">A carregar encomendas...</div>
           </div>
         </section>
+
+        <section class="online-store-card online-tab-panel" id="online-panel-campaigns" style="display:none;" aria-labelledby="campaign-title">
+          <div class="online-campaign-head">
+            <div><h2 class="card-title" id="campaign-title">Campanhas e promoções</h2>
+              <p>Agende ofertas, partilhe links e acompanhe as encomendas em Finanças e análise.</p></div>
+            <button type="button" class="filter-btn" id="campaign-new" disabled>Nova campanha</button>
+          </div>
+          <p id="campaign-message" role="status"></p>
+          <input class="form-input" id="campaign-link" aria-label="Link da campanha" readonly hidden>
+          <div id="campaign-list" class="online-campaign-list"></div>
+        </section>
+        <dialog class="online-campaign-dialog" id="campaign-editor" aria-labelledby="campaign-editor-title">
+          <form id="campaign-form">
+            <header class="online-campaign-head"><h2 id="campaign-editor-title">Nova campanha</h2>
+              <button type="button" id="campaign-close" class="filter-btn ghost" aria-label="Fechar">×</button></header>
+            <div class="online-campaign-editor-grid">
+              <div class="online-campaign-fields">
+                <label>Tipo de campanha<select class="form-input" id="campaign-type">
+                  <option value="sale">Campanha promocional</option><option value="flash">Venda flash</option>
+                  <option value="shipping">Entrega grátis</option><option value="coupon">Cupão</option>
+                  <option value="bundle">Desconto por quantidade ou conjunto</option><option value="stock">Aviso de stock baixo</option>
+                </select></label>
+                <label>Nome<input class="form-input" id="campaign-name" maxlength="80" required placeholder="Ex.: Ofertas de Natal"></label>
+                <div class="online-campaign-pair">
+                  <label>Início · Angola<input class="form-input" type="datetime-local" name="starts"></label>
+                  <label>Fim · Angola<input class="form-input" type="datetime-local" name="ends"></label>
+                </div>
+                <label class="online-campaign-check"><input id="campaign-enabled" type="checkbox"> Ativar ou agendar campanha</label>
+                <div class="online-campaign-pair" data-campaign-kinds="sale flash coupon bundle">
+                  <label>Tipo de desconto<select class="form-input" id="campaign-mode">
+                    <option value="percent">Percentagem</option><option value="fixed">Valor fixo por carrinho</option>
+                    <option value="kit">Preço fixo do conjunto</option>
+                  </select></label>
+                  <label><span id="campaign-value-label">Desconto em %</span><input class="form-input" type="number" id="campaign-value" min="0.01" max="999999999" step="0.01"></label>
+                </div>
+                <label data-campaign-kinds="sale flash coupon bundle shipping">Subtotal mínimo (Kz)
+                  <input class="form-input" id="campaign-minimum" type="number" min="0" max="999999999" step="0.01" value="0">
+                </label>
+                <label data-campaign-kinds="bundle" data-campaign-not-kit>Quantidade mínima de artigos elegíveis
+                  <input class="form-input" id="campaign-quantity" type="number" min="2" max="100" value="2">
+                </label>
+                <label data-campaign-kinds="stock">Mostrar aviso até esta quantidade
+                  <input class="form-input" id="campaign-threshold" type="number" min="1" max="99" value="3">
+                </label>
+                <div class="online-campaign-pair" data-campaign-kinds="coupon">
+                  <label>Código do cupão<input class="form-input" id="campaign-code" maxlength="24" autocomplete="off" placeholder="NATAL10"></label>
+                  <label>Limite total de usos (0 = ilimitado)<input class="form-input" id="campaign-limit" type="number" min="0" max="1000000" value="0"></label>
+                </div>
+                <label class="online-campaign-check" data-campaign-kinds="sale flash coupon bundle"><input type="checkbox" id="campaign-stackable">
+                  Permitir acumular com outra oferta compatível (um cupão e uma promoção)
+                </label>
+                <details data-campaign-kinds="sale flash coupon bundle stock">
+                  <summary>Artigos elegíveis</summary>
+                  <p>Sem seleção, abrange toda a loja. Para um conjunto, escolha todos os artigos que o cliente deve juntar.</p>
+                  <label>Pesquisar artigos<input type="search" class="form-input" id="campaign-product-filter"></label>
+                  <div id="campaign-products" class="online-campaign-choices"></div>
+                </details>
+                <details data-campaign-kinds="sale flash coupon bundle stock" data-campaign-not-kit>
+                  <summary>Categorias elegíveis</summary>
+                  <div id="campaign-categories" class="online-campaign-choices"></div>
+                </details>
+                <details data-campaign-kinds="shipping">
+                  <summary>Zonas elegíveis</summary>
+                  <p>Sem seleção, inclui todas as zonas com preço configurado.</p>
+                  <div id="campaign-zones" class="online-campaign-choices"></div>
+                </details>
+                <details data-campaign-kinds="sale flash bundle">
+                  <summary>Aspeto e localização</summary>
+                  <div class="online-campaign-appearance">
+                    <label>Mensagem<textarea rows="2" class="form-input" id="campaign-description" maxlength="220"></textarea></label>
+                    <label>Endereço da imagem (opcional)<input class="form-input" id="campaign-image" maxlength="500" placeholder="https://"></label>
+                    <div class="online-campaign-pair"><label>Cor de fundo<input id="campaign-color" type="color" value="#183d32"></label>
+                      <label>Cor do texto<input id="campaign-foreground" type="color" value="#ffffff"></label></div>
+                    <label>Mostrar em<select class="form-input" id="campaign-placement">
+                      <option value="both">Catálogo e ficha do produto</option><option value="shop">Catálogo</option>
+                      <option value="product">Ficha do produto</option><option value="none">Somente pelo link e no carrinho</option>
+                    </select></label>
+                    <label data-campaign-kinds="flash">Mostrar contador nas últimas horas (0 = só a data)
+                      <input id="campaign-countdown" type="number" class="form-input" min="0" max="720" value="24">
+                    </label>
+                  </div>
+                </details>
+              </div>
+              <aside class="online-campaign-preview"><h3>Pré-visualização móvel</h3><div id="campaign-preview"></div></aside>
+            </div>
+            <footer class="online-campaign-head"><p id="campaign-editor-status" role="status"></p>
+              <button type="submit" class="filter-btn primary" id="campaign-save">Guardar campanha</button></footer>
+          </form>
+        </dialog>
 
         <section class="online-store-card online-tab-panel online-finance" id="online-panel-finance" style="display:none;" aria-labelledby="online-finance-title">
           <div class="online-products-head">
@@ -3911,7 +4003,9 @@
 <script src="JS/supabase.js"></script>
 <script src="JS/push-config.js"></script>
 <script src="JS/storefront.js"></script>
+<script src="JS/storefront-promotions.js"></script>
 <script src="JS/core.js"></script>
+<script src="JS/online-campaigns.js"></script>
 <script src="JS/online-finance.js"></script>
 <script src="JS/online-meta-ads.js"></script>
 <script src="JS/online-storefront-analytics.js"></script>

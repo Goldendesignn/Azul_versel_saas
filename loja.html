@@ -65,9 +65,12 @@
   <link rel="stylesheet" href="CSS/loja.css">
   <link rel="stylesheet" href="CSS/storefront-meta.css">
   <link rel="stylesheet" href="CSS/storefront-design.css">
+  <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="preconnect" href="https://nekxpfooskfxeafbpjqp.supabase.co" crossorigin>
   <script src="JS/supabase.js" defer></script>
   <script src="JS/storefront.js" defer></script>
+  <script src="JS/storefront-promotions.js" defer></script>
+  <script src="JS/loja-promotions.js" defer></script>
   <script src="JS/storefront-analytics.js" defer></script>
   <script src="JS/storefront-meta.js" defer></script>
   <script src="JS/loja.js" defer></script>
@@ -111,6 +114,13 @@
       <a id="shopSupportLink" target="_blank" rel="noopener noreferrer">Falar pelo WhatsApp <span aria-hidden="true">↗</span></a>
     </aside>
 
+    <section id="shopCampaignBanner" class="storefront-campaign-region" aria-label="Campanhas da loja" hidden></section>
+    <section id="shopOfferProducts" class="storefront-campaign-products" hidden>
+      <h2 id="ofertas"><span id="shopOfferTitle">Ofertas</span></h2>
+      <p id="shopOfferStatus" role="status"></p>
+      <div id="shopOfferGrid" class="shop-products"></div>
+      <button id="shopOfferMore" class="shop-load-more-btn" type="button" hidden>Ver mais ofertas</button>
+    </section>
     <div class="shop-content-grid">
       <div class="shop-catalog-panel" id="catalogo">
         <div class="shop-catalog-heading">
@@ -151,8 +161,16 @@
               <label for="shopCustomerArea">Bairro de entrega</label>
               <input type="text" id="shopCustomerArea" list="shopDeliveryZones" autocomplete="address-level3" maxlength="100" placeholder="Ex.: Talatona">
               <datalist id="shopDeliveryZones"></datalist>
+              <p id="shopFreeDeliveryHint" class="storefront-offer-delivery" hidden></p>
+              <details class="storefront-coupon">
+                <summary>Tenho um cupão</summary>
+                <label for="shopPromoCode">Código do cupão</label>
+                <input type="text" id="shopPromoCode" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="shopPromoCodeStatus">
+                <small id="shopPromoCodeStatus" role="status"></small>
+              </details>
               <dl class="shop-cart-totals">
                 <div id="shopItemsLine" hidden><dt>Produtos</dt><dd id="shopItemsTotal">0 Kz</dd></div>
+                <div id="shopPromoDiscount" hidden><dt>Desconto</dt><dd id="shopPromoDiscountAmount"></dd></div>
                 <div><dt>Entrega</dt><dd id="shopDeliveryFee">A confirmar</dd></div>
                 <div><dt>Prazo estimado</dt><dd id="shopDeliveryEta" aria-live="polite">A confirmar</dd></div>
                 <div class="shop-cart-payable"><dt id="shopPayableLabel">Subtotal dos produtos</dt><dd id="shopPayableTotal" aria-live="polite">0 Kz</dd></div>

@@ -1,4 +1,7 @@
 var productStore = null;
+var productPromotions = [];
+var productPromotionsOffset = 0;
+var productPromotionsTimer;
 var productItem = null;
 var productStoreProducts = [];
 var productQuantity = 1;
@@ -96,7 +99,7 @@ function productCatalogUrl() {
   var slug = productParam("loja");
   if (org) url.searchParams.set("org", org);
   if (slug) url.searchParams.set("loja", slug);
-  return url.toString();
+  return storefrontPromotions.passParams(url).toString();
 }
 
 function productReturnUrl() {
@@ -187,7 +190,7 @@ function productPageUrl(productId) {
   if (org) url.searchParams.set("org", org);
   if (slug) url.searchParams.set("loja", slug);
   url.searchParams.set("produto", productId);
-  return url.toString();
+  return storefrontPromotions.passParams(url).toString();
 }
 
 function getProductWhatsAppUrl() {
@@ -218,6 +221,11 @@ function getProductWhatsAppUrl() {
       message.push("Podem confirmar a disponibilidade e o valor da entrega para o meu bairro?");
     }
   }
+  var coupon = storefrontPromotions.code(productParam("cupao"));
+  var promotion = productPromotions.find(function(offer) {
+    return ["sale","flash","bundle"].includes(offer.kind) && storefrontPromotions.matches(offer, productItem);
+  });
+  if (!outOfStock && (coupon || promotion)) message.push("Podem confirmar a oferta " + (coupon || promotion.name) + "?");
   message.push(productPageUrl(productItem.id));
   return "https://wa.me/" + phone + "?text=" + encodeURIComponent(message.filter(Boolean).join("\n"));
 }
@@ -595,6 +603,7 @@ function renderProductDetail() {
         '<span class="product-collection">' + category + '</span>' +
         '<h1 class="product-title">' + name + '</h1>' +
         renderProductPriceBlock(productItem) +
+        '<div id="productPromotion" hidden></div>' +
         productMeta +
         deliveryInfo +
         (variationOptions ? '<fieldset id="tamanhos" class="product-fieldset product-variation-fieldset" aria-describedby="productSizeError">' +
@@ -618,7 +627,45 @@ function renderProductDetail() {
   updateProductSectionLinks();
   storefrontObserveImages(container);
   updateProductDelivery(false);
+  renderProductPromotions();
   renderProductCartState();
+}
+
+function renderProductPromotions() {
+  var root = document.getElementById("productPromotion");
+  if (!root || !productItem) return;
+  var content = Number(productItem.stock_shop) > 0 ? storefrontPromotions.paintProduct(productPromotions, productItem) : "";
+  var stock = storefrontPromotions.stock(productPromotions, productItem);
+  root.innerHTML = content + (stock ? '<p class="storefront-offer-stock">' + productEscape(stock) + '</p>' : "");
+  root.hidden = !content && !stock;
+  storefrontPromotions.tick(root, productPromotionsOffset);
+}
+
+async function loadProductPromotions() {
+  try {
+    var data = await storefrontPromotions.load(productStore.organization_id);
+    productPromotions = data.offers;
+    productPromotionsOffset = data.offset;
+    renderProductPromotions();
+    updateProductWhatsAppLink();
+    clearInterval(productPromotionsTimer);
+    if (productPromotions.some(function(offer) { return offer.ends_at; })) {
+      productPromotionsTimer = setInterval(function() {
+        if (document.hidden) return;
+        var remaining = productPromotions.filter(function(offer) {
+          return !offer.ends_at || Date.parse(offer.ends_at) > Date.now()+productPromotionsOffset;
+        });
+        if (remaining.length !== productPromotions.length) {
+          productPromotions = remaining;
+          renderProductPromotions();
+          updateProductWhatsAppLink();
+          loadProductPromotions();
+        }
+        var root = document.getElementById("productPromotion");
+        if (root) storefrontPromotions.tick(root,productPromotionsOffset);
+      },1000);
+    }
+  } catch (error) {}
 }
 
 function selectProductVariation(label) {
@@ -932,6 +979,7 @@ async function loadProductPage() {
     loadProductPageCartFromStorage();
     applyProductBranding(productStore);
     renderProductDetail();
+    loadProductPromotions();
     storefrontMeta.activate(productStore, productItem);
     if (choosingSize) focusProductSizes();
     else if (["#detalhes", "#informacoes", "#entrega", "#similares"].includes(window.location.hash)) {
@@ -946,6 +994,10 @@ window.addEventListener("storage", async function(event) {
   if (event.key !== "azul_online_store_updated" || !productStore || !productItem) return;
   try {
     var update = JSON.parse(event.newValue || "{}");
+    if (update.campaigns_changed && update.organization_id === productStore.organization_id) {
+      loadProductPromotions();
+      return;
+    }
     if (update.product_id !== productItem.id || update.organization_id !== productStore.organization_id) return;
     var request = ++productSizeRefresh;
     var org = productParam("org");
