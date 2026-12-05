@@ -1,5 +1,7 @@
 var onlineDeliveryZones = (function() {
   var maximum = 40;
+  var customPlace = "__custom";
+  var placesByMunicipality = typeof luandaDeliveryPlaces === "undefined" ? {} : luandaDeliveryPlaces;
   var escape = storefrontPromotions.escape;
   var state = { organization:"", zones:[], request:0, loading:true, saving:false, active:false, slug:"" };
   var editing;
@@ -111,11 +113,44 @@ var onlineDeliveryZones = (function() {
     return parseFee(element("fee").value);
   }
 
+  function fillPlaceChoices(field,places,value,placeholder,customLabel) {
+    var choice = element(field + "-choice");
+    choice.replaceChildren(
+      new Option(placeholder,""),
+      ...places.slice().sort(function(a,b) { return a.localeCompare(b,"pt"); }).map(function(place) {
+        return new Option(place,place);
+      }),
+      new Option(customLabel,customPlace)
+    );
+    choice.value = !value || places.includes(value) ? value : customPlace;
+    element(field).value = choice.value === customPlace ? value : "";
+    syncManualPlace(field);
+  }
+
+  function syncManualPlace(field) {
+    var isCustom = element(field + "-choice").value === customPlace;
+    element(field + "-manual").hidden = !isCustom;
+    element(field).required = isCustom;
+    return isCustom;
+  }
+
+  function placeField(field) {
+    var choice = element(field + "-choice");
+    return choice.value === customPlace ? element(field) : choice;
+  }
+
+  function fillBairroChoices(name) {
+    var municipality = element("municipality-choice").value;
+    var places = placesByMunicipality[municipality] || [];
+    fillPlaceChoices("name",places,name,places.length ? "Selecionar bairro" : "Selecionar ou escrever",
+      "Escrever outro bairro ou zona");
+  }
+
   function renderPreview() {
     var mode = element("mode").value;
     element("fee-field").hidden = mode !== "fixed";
     element("fee").disabled = mode !== "fixed";
-    var name = element("name").value.trim() || "Bairro ou zona";
+    var name = placeField("name").value.trim() || "Bairro ou zona";
     var fee = selectedFee();
     var eta = element("eta").value.trim() || "Prazo a confirmar";
     element("preview").textContent = name + " · " + (Number.isNaN(fee) ? "Tarifa por indicar" : tariffLabel(fee)) + " · " + eta;
@@ -128,8 +163,9 @@ var onlineDeliveryZones = (function() {
     if ((!zone && index !== null) || (index === null && state.zones.length >= maximum)) return;
     editing = { index:index, organization:state.organization, base:state.zones };
     element("editor-title").textContent = zone ? "Editar zona" : "Adicionar zona";
-    element("name").value = zone?.name || "";
-    element("municipality").value = zone?.municipality || "";
+    fillPlaceChoices("municipality",Object.keys(placesByMunicipality),zone?.municipality || "",
+      "Selecionar município", "Escrever outro município");
+    fillBairroChoices(zone?.name || "");
     element("fee").value = zone?.fee == null ? "" : String(zone.fee);
     element("mode").value = zone ? tariffType(zone.fee) : "fixed";
     element("eta").value = zone?.eta || "";
@@ -141,25 +177,30 @@ var onlineDeliveryZones = (function() {
     showStatus("");
     renderPreview();
     editor.showModal();
-    element("name").focus();
+    element("municipality-choice").focus();
   }
 
   function invalid(field,message) {
-    element(field).setAttribute("aria-invalid","true");
-    element(field).focus();
+    field.setAttribute("aria-invalid","true");
+    field.focus();
     showStatus(message);
   }
 
   function readZone() {
-    var name = element("name").value.trim();
-    var municipality = element("municipality").value.trim();
+    var nameField = placeField("name");
+    var name = nameField.value.trim();
+    var municipality = placeField("municipality").value.trim();
     var eta = element("eta").value.trim();
     var aliases = element("aliases").value.split(/\r?\n/).map(function(alias) { return alias.trim(); }).filter(Boolean);
     var fee = selectedFee();
-    if (!name) { invalid("name","Indique o nome do bairro ou da zona."); return; }
-    if (Number.isNaN(fee) || fee > 1000000000) { invalid("fee","Indique uma tarifa válida em Kz."); return; }
+    if (element("municipality-choice").value === customPlace && !municipality) {
+      invalid(element("municipality"),"Escreva o nome do município ou deixe a lista sem seleção.");
+      return;
+    }
+    if (!name) { invalid(nameField,"Indique o nome do bairro ou da zona."); return; }
+    if (Number.isNaN(fee) || fee > 1000000000) { invalid(element("fee"),"Indique uma tarifa válida em Kz."); return; }
     if (aliases.length > 12 || aliases.some(function(alias) { return alias.length > 80; })) {
-      invalid("aliases","Use até 12 nomes, com até 80 caracteres cada.");
+      invalid(element("aliases"),"Use até 12 nomes, com até 80 caracteres cada.");
       return;
     }
     var existing = new Map();
@@ -171,7 +212,7 @@ var onlineDeliveryZones = (function() {
     var duplicate = [name].concat(aliases).findIndex(function(alias) { return existing.has(storefrontDeliverySearchKey(alias)); });
     if (duplicate >= 0) {
       var label = duplicate ? aliases[duplicate-1] : name;
-      invalid(duplicate ? "aliases" : "name",'O nome "' + label + '" já pertence à zona "' + existing.get(storefrontDeliverySearchKey(label)) + '".');
+      invalid(duplicate ? element("aliases") : nameField,'O nome "' + label + '" já pertence à zona "' + existing.get(storefrontDeliverySearchKey(label)) + '".');
       return;
     }
     var seen = new Set([storefrontDeliverySearchKey(name)]);
@@ -236,6 +277,16 @@ var onlineDeliveryZones = (function() {
     });
     element("close").addEventListener("click",function() { editor.close(); });
     editor.addEventListener("cancel",function(event) { if (state.saving) event.preventDefault(); });
+    element("municipality-choice").addEventListener("change",function() {
+      var name = element("name-choice").value === customPlace ? element("name").value : "";
+      fillBairroChoices(name);
+      if (syncManualPlace("municipality")) element("municipality").focus();
+      renderPreview();
+    });
+    element("name-choice").addEventListener("change",function() {
+      if (syncManualPlace("name")) element("name").focus();
+      renderPreview();
+    });
     element("form").addEventListener("input",function(event) {
       event.target.removeAttribute("aria-invalid");
       showStatus("");

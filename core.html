@@ -1975,8 +1975,18 @@
             </header>
             <div class="online-delivery-editor-body">
               <div class="online-delivery-fields">
-                <label>Bairro ou zona<input class="form-input" type="text" maxlength="100" id="online-delivery-name" placeholder="Ex.: Hoji Ya Henda" required></label>
-                <label>Município (opcional)<input class="form-input" type="text" maxlength="80" id="online-delivery-municipality"></label>
+                <div class="online-delivery-place-fields">
+                  <label>Município (opcional)<select class="form-input" id="online-delivery-municipality-choice"></select></label>
+                  <label id="online-delivery-municipality-manual" hidden>Nome do município
+                    <input class="form-input" type="text" maxlength="80" id="online-delivery-municipality">
+                  </label>
+                </div>
+                <div class="online-delivery-place-fields">
+                  <label>Bairro ou zona<select class="form-input" id="online-delivery-name-choice" required></select></label>
+                  <label id="online-delivery-name-manual" hidden>Nome do bairro ou da zona
+                    <input class="form-input" type="text" maxlength="100" id="online-delivery-name" placeholder="Ex.: Zona Norte">
+                  </label>
+                </div>
                 <label>Tipo de tarifa<select class="form-input" id="online-delivery-mode"><option value="fixed">Preço fixo</option><option value="free">Grátis</option><option value="quote">A confirmar</option></select></label>
                 <label id="online-delivery-fee-field">Tarifa (Kz)<input class="form-input" type="text" inputmode="decimal" maxlength="20" id="online-delivery-fee" placeholder="Ex.: 500"></label>
                 <label>Prazo estimado<input class="form-input" type="text" maxlength="80" id="online-delivery-eta" placeholder="Ex.: 1 dia ou no mesmo dia"></label>
@@ -4062,6 +4072,7 @@
 <script src="JS/storefront.js"></script>
 <script src="JS/storefront-icons.js"></script>
 <script src="JS/storefront-promotions.js"></script>
+<script src="JS/luanda-delivery-places.js"></script>
 <script src="JS/online-delivery-zones.js"></script>
 <script src="JS/core.js"></script>
 <script src="JS/online-banner-studio.js"></script>
