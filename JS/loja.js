@@ -328,8 +328,9 @@ function applyShopBranding(store, saveCache) {
   var support = document.getElementById("shopSupportLink");
   var phone = normalizeShopPhone(store.whatsapp_phone).replace(/^00/, "");
   if (services && support) {
-    services.hidden = !/^[1-9][0-9]{7,14}$/.test(phone);
-    if (!services.hidden) support.href = "https://wa.me/" + phone;
+    support.hidden = !/^[1-9][0-9]{7,14}$/.test(phone);
+    services.hidden = !store.organization_id && support.hidden;
+    if (!support.hidden) support.href = "https://wa.me/" + phone;
     else support.removeAttribute("href");
   }
 
@@ -415,7 +416,24 @@ function setShopDeliveryZones(zones) {
 function getShopDeliveryQuote() {
   var area = getShopInputValue("shopCustomerArea");
   var zone = storefrontDeliveryZone(shopDeliveryZones, area);
-  return { area: area, fee: zone ? zone.fee : null, eta: zone ? zone.eta : "" };
+  return { area: zone ? zone.name : area, fee: zone ? zone.fee : null, eta: zone ? zone.eta : "" };
+}
+
+function showShopDeliveryRates(button) {
+  var field = document.getElementById("shopCustomerArea");
+  var inCart = !!button.closest("#shopCart");
+  function select(area) {
+    field.value = area;
+    saveShopCheckoutDraft();
+    if (inCart) field.focus();
+  }
+  storefrontDeliveryRates.open({
+    zones:shopDeliveryZones,
+    phone:shopStore?.whatsapp_phone,
+    selected:field.value,
+    choose:function(zone,area) { select(area); },
+    chooseUnknown:inCart ? function(area) { select(area || field.value); } : null
+  });
 }
 
 function updateShopDeliveryTotals() {
@@ -431,6 +449,18 @@ function updateShopDeliveryTotals() {
   if (eta) eta.textContent = quote.eta || "A confirmar";
   document.getElementById("shopPayableLabel").textContent = fee == null ? "Subtotal dos produtos" : "Total a pagar na entrega";
   document.getElementById("shopPayableTotal").textContent = shopMoney(subtotal - discount + (fee || 0));
+  var area = getShopInputValue("shopCustomerArea");
+  var found = storefrontDeliveryZone(shopDeliveryZones,area);
+  var selection = document.getElementById("shopDeliverySelection");
+  if (selection) {
+    selection.hidden = !found;
+    selection.textContent = found ? area + " · " + storefrontDeliveryRates.feeLabel(found.fee) + (found.eta ? " · " + found.eta : "") : "";
+  }
+  var unlisted = document.getElementById("shopDeliveryUnlisted");
+  if (unlisted) {
+    unlisted.hidden = !area || !!found;
+    unlisted.textContent = area && !found ? "Bairro fora da lista. A loja confirma por WhatsApp a disponibilidade, a tarifa e o prazo." : "";
+  }
   renderShopPromoFeedback(promotion, quote, subtotal);
 }
 

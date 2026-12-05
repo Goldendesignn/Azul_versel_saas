@@ -130,14 +130,29 @@ function storefrontDeliveryZones(preferences) {
     return {
       name: zone.name.trim(),
       fee: typeof zone.fee === "number" && zone.fee >= 0 && zone.fee <= 1000000000 ? zone.fee : null,
-      eta: typeof zone.eta === "string" ? zone.eta.trim().slice(0, 80) : ""
+      eta: typeof zone.eta === "string" ? zone.eta.trim().slice(0, 80) : "",
+      municipality: typeof zone.municipality === "string" ? zone.municipality.trim().slice(0,80) : "",
+      aliases: (Array.isArray(zone.aliases) ? zone.aliases : []).filter(function(alias) {
+        return typeof alias === "string" && alias.trim() && alias.trim().length <= 80;
+      }).slice(0,12).map(function(alias) { return alias.trim(); })
     };
   });
 }
 
 function storefrontDeliveryZone(zones, area) {
   area = String(area || "").trim().toLowerCase();
-  return zones.find(function(zone) { return zone.name.toLowerCase() === area; });
+  if (!area) return;
+  var exact = zones.find(function(zone) { return zone.name.toLowerCase() === area; });
+  if (exact) return exact;
+  var key = storefrontDeliverySearchKey(area);
+  var matching = zones.filter(function(zone) {
+    return [zone.name].concat(zone.aliases || []).some(function(name) { return storefrontDeliverySearchKey(name) === key; });
+  });
+  if (matching.length === 1) return matching[0];
+}
+
+function storefrontDeliverySearchKey(text) {
+  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g," ").toLowerCase();
 }
 
 var storefrontImageObserver;

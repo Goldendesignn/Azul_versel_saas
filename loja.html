@@ -67,11 +67,13 @@
   <link rel="stylesheet" href="CSS/storefront-design.css">
   <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="stylesheet" href="CSS/storefront-icons.css">
+  <link rel="stylesheet" href="CSS/storefront-delivery.css">
   <link rel="preconnect" href="https://nekxpfooskfxeafbpjqp.supabase.co" crossorigin>
   <script src="JS/supabase.js" defer></script>
   <script src="JS/storefront.js" defer></script>
   <script src="JS/storefront-icons.js" defer></script>
   <script src="JS/storefront-promotions.js" defer></script>
+  <script src="JS/storefront-delivery.js" defer></script>
   <script src="JS/loja-promotions.js" defer></script>
   <script src="JS/storefront-analytics.js" defer></script>
   <script src="JS/storefront-meta.js" defer></script>
@@ -115,7 +117,11 @@
         <span class="storefront-cod-icon" aria-hidden="true"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#hand-coins"></use></svg></span>
         <div><strong>Pagamento na entrega</strong><small>Pague quando receber a encomenda.</small></div>
       </div>
-      <a id="shopSupportLink" target="_blank" rel="noopener noreferrer"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#message-circle"></use></svg>Falar pelo WhatsApp</a>
+      <div class="shop-service-actions">
+        <button type="button" class="storefront-delivery-link" onclick="showShopDeliveryRates(this)" aria-haspopup="dialog"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#truck"></use></svg>Tarifas de entrega</button>
+        <a id="shopSupportLink" target="_blank" rel="noopener noreferrer"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#message-circle"></use></svg>Falar pelo WhatsApp</a>
+      </div>
+      <p id="shopDeliverySelection" role="status" hidden></p>
     </aside>
 
     <div id="shopCampaignBanner" class="storefront-campaign-region" data-campaign-slot="shop-catalog" hidden></div>
@@ -168,6 +174,8 @@
               <label for="shopCustomerArea"><span class="storefront-icon-label"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#map-pin"></use></svg>Bairro de entrega</span></label>
               <input type="text" id="shopCustomerArea" list="shopDeliveryZones" autocomplete="address-level3" maxlength="100" placeholder="Ex.: Talatona">
               <datalist id="shopDeliveryZones"></datalist>
+              <button type="button" class="storefront-delivery-link" onclick="showShopDeliveryRates(this)" aria-haspopup="dialog"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#layout-grid"></use></svg>Ver zonas e tarifas</button>
+              <p id="shopDeliveryUnlisted" class="storefront-delivery-help" hidden></p>
               <p id="shopFreeDeliveryHint" class="storefront-offer-delivery" hidden></p>
               <details class="storefront-coupon">
                 <summary><span class="storefront-icon-label"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#ticket"></use></svg>Tenho um cupão</span></summary>

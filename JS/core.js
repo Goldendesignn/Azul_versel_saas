@@ -9037,11 +9037,8 @@ function applyOnlineStoreForm(settings) {
   updateOnlineLogoPreview(logoUrl ? logoUrl.value : "");
   if (showStock) showStock.checked = settings.show_stock !== false;
   var preferences = settings.storefront_preferences || {};
-  var deliveryZones = document.getElementById("online-delivery-zones");
   var guides = document.getElementById("online-size-guides");
-  if (deliveryZones) deliveryZones.value = (Array.isArray(preferences.delivery_zones) ? preferences.delivery_zones : []).filter(Boolean).map(function(zone) {
-    return zone.name + " | " + (zone.fee == null ? "" : zone.fee) + (zone.eta ? " | " + zone.eta : "");
-  }).join("\n");
+  onlineDeliveryZones.load(preferences);
   if (guides) guides.value = (Array.isArray(preferences.size_guides) ? preferences.size_guides : []).filter(Boolean).map(function(guide) {
     return guide.category + " | " + guide.instructions;
   }).join("\n");
@@ -9946,8 +9943,11 @@ async function saveOnlineStoreSettings() {
     product_ids: productIds
   };
   try {
+    var deliveryZonesChanged = false;
     if (document.getElementById("online-delivery-zones") && document.getElementById("online-size-guides")) {
       var preferences = readOnlineStorePreferences();
+      var previousZones = storefrontDeliveryZones(onlineStoreSettings?.storefront_preferences);
+      deliveryZonesChanged = JSON.stringify(previousZones) !== JSON.stringify(storefrontDeliveryZones(preferences));
       if (Object.prototype.hasOwnProperty.call(onlineStoreSettings || {}, "storefront_preferences")
         || preferences.delivery_zones.length || preferences.size_guides.length) {
         payload.storefront_preferences = preferences;
@@ -9969,6 +9969,7 @@ async function saveOnlineStoreSettings() {
       localStorage.setItem("azul_online_store_updated", JSON.stringify({
         organization_id: organizationId,
         slug: onlineStoreSettings.slug || "",
+        delivery_zones_changed: deliveryZonesChanged,
         at: Date.now()
       }));
     } catch (storageError) {}
@@ -10001,16 +10002,8 @@ function readOnlineStorePreferences() {
     });
   }
   return {
-    delivery_zones: lines("online-delivery-zones", 40).map(function(row) {
-      var separator = row.value.indexOf("|");
-      var fee = (separator < 0 ? row.value : row.value.slice(0, separator)).trim().replace(",", ".");
-      var eta = separator < 0 ? "" : row.value.slice(separator + 1).trim();
-      if (fee && (!/^\d{1,10}(\.\d{1,2})?$/.test(fee) || Number(fee) > 1000000000)) {
-        throw new Error("Introduza uma tarifa válida para " + row.name + ".");
-      }
-      if (eta.length > 80) throw new Error("Indique um prazo de até 80 caracteres para " + row.name + ".");
-      return { name: row.name, fee: fee ? Number(fee) : null, ...(eta ? { eta: eta } : {}) };
-    }),
+    ...(onlineStoreSettings?.organization_id === getAzulOrganizationId() ? onlineStoreSettings.storefront_preferences : {}),
+    delivery_zones: onlineDeliveryZones.read(),
     size_guides: lines("online-size-guides", 30).map(function(row) {
       if (!row.value || row.value.length > 1000) throw new Error("Introduza as medidas para " + row.name + ".");
       return { category: row.name, instructions: row.value };

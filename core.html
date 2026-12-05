@@ -128,6 +128,7 @@
 <link rel="stylesheet" href="CSS/core.css">
   <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="stylesheet" href="CSS/storefront-icons.css">
+  <link rel="stylesheet" href="CSS/storefront-delivery.css">
 </head>
 <body>
 <div id="app">
@@ -1691,10 +1692,35 @@
               </div>
 
               <details class="form-group online-wide online-store-preferences">
-                <summary>Entregas e guias de tamanhos</summary>
-                <label class="form-label" for="online-delivery-zones">Bairros, tarifas (Kz) e prazos de entrega</label>
-                <textarea class="form-input" id="online-delivery-zones" rows="4" maxlength="8400" placeholder="Talatona | 1500 | 1 a 2 dias&#10;Benfica | 0 | No mesmo dia"></textarea>
-                <small class="online-field-help">Use bairro | tarifa | prazo, um por linha. Use 0 para entrega grátis. Deixe tarifa ou prazo em branco quando precisarem de confirmação.</small>
+                <summary>Tarifas e zonas de entrega</summary>
+                <div class="online-delivery-heading">
+                  <div>
+                    <p>Defina o preço e o prazo por bairro ou grupo de bairros. Os clientes podem consultar estes valores na loja.</p>
+                    <p id="online-delivery-notice" role="status"></p>
+                  </div>
+                  <button type="button" class="filter-btn" id="online-delivery-add">Adicionar zona</button>
+                </div>
+                <div id="online-delivery-zones"></div>
+                <p id="online-delivery-error" role="alert"></p>
+                <small class="online-field-help">Use 0 Kz para entrega grátis. Uma tarifa em branco aparece como «A confirmar». Clique em Guardar loja para publicar as alterações.</small>
+                <template id="online-delivery-zone-template">
+                  <fieldset class="online-delivery-zone">
+                    <legend>Zona de entrega</legend>
+                    <div class="online-delivery-fields">
+                      <label>Bairro ou zona<input class="form-input" type="text" maxlength="100" data-delivery-name placeholder="Ex.: Talatona"></label>
+                      <label>Município (opcional)<input class="form-input" type="text" maxlength="80" data-delivery-municipality></label>
+                      <label>Tarifa (Kz)<input class="form-input" type="text" inputmode="decimal" maxlength="20" data-delivery-fee placeholder="A confirmar"></label>
+                      <label>Prazo estimado<input class="form-input" type="text" maxlength="80" data-delivery-eta placeholder="Ex.: 1 a 2 dias"></label>
+                    </div>
+                    <label>Bairros incluídos ou nomes alternativos
+                      <textarea class="form-input" rows="2" maxlength="1000" data-delivery-aliases placeholder="Um nome por linha (opcional)"></textarea>
+                    </label>
+                    <button type="button" class="filter-btn ghost" data-delivery-remove>Remover zona</button>
+                  </fieldset>
+                </template>
+              </details>
+              <details class="form-group online-wide online-store-preferences">
+                <summary>Guias de tamanhos</summary>
                 <label class="form-label" for="online-size-guides">Guias por categoria</label>
                 <textarea class="form-input" id="online-size-guides" rows="4" maxlength="12000" placeholder="Calça social | 38: cintura 76 cm; 40: cintura 80 cm"></textarea>
                 <small class="online-field-help">Use o nome da categoria na loja, seguido de | e das medidas ou instruções.</small>
@@ -4011,6 +4037,7 @@
 <script src="JS/storefront.js"></script>
 <script src="JS/storefront-icons.js"></script>
 <script src="JS/storefront-promotions.js"></script>
+<script src="JS/online-delivery-zones.js"></script>
 <script src="JS/core.js"></script>
 <script src="JS/online-banner-studio.js"></script>
 <script src="JS/online-campaigns.js"></script>

@@ -239,7 +239,7 @@ function getProductDeliveryZone() {
   return storefrontDeliveryZone(storefrontDeliveryZones(productStore && productStore.storefront_preferences), area);
 }
 
-function updateProductDelivery(save) {
+function updateProductDelivery(save, chosenArea) {
   var field = document.getElementById("productDeliveryArea");
   if (!field) {
     updateProductWhatsAppLink();
@@ -248,10 +248,11 @@ function updateProductDelivery(save) {
   if (save) {
     try {
       var key = getProductCartStorageKey();
-      sessionStorage.setItem(key + ":delivery", field.value);
+      var area = chosenArea || field.value;
+      sessionStorage.setItem(key + ":delivery", area);
       var draft = JSON.parse(sessionStorage.getItem(key + ":draft") || "null");
       if (draft) {
-        draft.shopCustomerArea = field.value;
+        draft.shopCustomerArea = area;
         sessionStorage.setItem(key + ":draft", JSON.stringify(draft));
       }
     } catch (error) {}
@@ -264,6 +265,21 @@ function updateProductDelivery(save) {
   var eta = document.getElementById("productDeliveryEta");
   if (eta) eta.textContent = zone ? "Prazo estimado: " + (zone.eta || "a confirmar") : "";
   updateProductWhatsAppLink();
+}
+
+function showProductDeliveryRates() {
+  storefrontDeliveryRates.open({
+    zones:storefrontDeliveryZones(productStore?.storefront_preferences),
+    phone:productStore?.whatsapp_phone,
+    selected:getProductDeliveryZone()?.name,
+    choose:function(zone,area) {
+      var field = document.getElementById("productDeliveryArea");
+      if (!field) return;
+      field.value = zone.name;
+      updateProductDelivery(true,area);
+      field.focus();
+    }
+  });
 }
 
 function updateProductWhatsAppLink() {
@@ -579,13 +595,15 @@ function renderProductDetail() {
     '<label for="productDeliveryArea">' + storefrontIcons.svg("map-pin") + ' Entrega no bairro</label><select id="productDeliveryArea" onchange="updateProductDelivery(true)">' +
     '<option value="">Escolher bairro</option>' + zones.map(function(zone) {
       return '<option value="' + productEscape(zone.name) + '"' + (selectedZone && selectedZone.name === zone.name ? ' selected' : '') + '>' +
-        productEscape(zone.name) + '</option>';
+        productEscape(zone.name + (zone.municipality ? " · " + zone.municipality : "")) + '</option>';
     }).join("") + '</select><output id="productDeliveryTotal" for="productDeliveryArea"></output>' +
     '<output class="product-delivery-eta" id="productDeliveryEta" for="productDeliveryArea"></output></div>' : '';
-  var deliveryInfo = whatsappUrl || delivery ? '<div class="product-delivery-panel" id="entrega">' +
+  var deliveryRates = isOut ? '' : '<button type="button" class="storefront-delivery-link" onclick="showProductDeliveryRates()" aria-haspopup="dialog">' +
+    storefrontIcons.svg("truck") + 'Ver tarifas de entrega</button>';
+  var deliveryInfo = whatsappUrl || deliveryRates ? '<div class="product-delivery-panel" id="entrega">' +
     (whatsappUrl && !isOut ? '<div class="storefront-cod-copy">' +
       '<span class="storefront-cod-icon" aria-hidden="true">' + storefrontIcons.svg("hand-coins") + '</span><div><strong>Pagamento na entrega</strong>' +
-      '<small>Pague quando receber a encomenda.</small></div></div>' : '') + whatsappAction + delivery + '</div>' : '';
+      '<small>Pague quando receber a encomenda.</small></div></div>' : '') + deliveryRates + delivery + whatsappAction + '</div>' : '';
   var similar = renderSimilarProducts();
   var sections = (description ? '<a href="#detalhes">' + storefrontIcons.svg("file-text") + 'Detalhes</a>' : '') +
     (overview ? '<a href="#informacoes">' + storefrontIcons.svg("info") + 'Informações gerais</a>' : '') +
@@ -1018,7 +1036,8 @@ window.addEventListener("storage", async function(event) {
       loadProductPromotions();
       return;
     }
-    if (update.product_id !== productItem.id || update.organization_id !== productStore.organization_id) return;
+    if (update.organization_id !== productStore.organization_id ||
+      (update.product_id !== productItem.id && !update.delivery_zones_changed)) return;
     var request = ++productSizeRefresh;
     var org = productParam("org");
     var slug = productParam("loja");
@@ -1028,6 +1047,11 @@ window.addEventListener("storage", async function(event) {
     var next = data.products.find(function(item) { return item.id === productId; });
     if (!next) return;
     writeStorefrontCache(org, slug, productId, data);
+    if (update.delivery_zones_changed) {
+      productStore.storefront_preferences = data.store?.storefront_preferences;
+      renderProductDetail();
+      return;
+    }
     if (JSON.stringify(storefrontVariations(next)) === JSON.stringify(storefrontVariations(productItem))) return;
     productItem.variation = next.variation;
     productItem.variations = next.variations;
@@ -1060,7 +1084,10 @@ document.addEventListener("DOMContentLoaded", function() {
       renderProductCartState();
       var field = document.getElementById("productDeliveryArea");
       if (field) {
-        try { field.value = sessionStorage.getItem(getProductCartStorageKey() + ":delivery") || ""; } catch (error) {}
+        try {
+          var area = sessionStorage.getItem(getProductCartStorageKey() + ":delivery");
+          field.value = storefrontDeliveryZone(storefrontDeliveryZones(productStore?.storefront_preferences),area)?.name || "";
+        } catch (error) {}
         updateProductDelivery(false);
       }
     }
