@@ -1603,7 +1603,7 @@
           </div>
           <div class="online-store-hero-actions">
             <button class="filter-btn" type="button" onclick="refreshOnlineStoreModule()">Atualizar</button>
-            <button class="form-submit" type="button" onclick="saveOnlineStoreSettings()">Guardar loja</button>
+            <button class="form-submit" type="button" id="online-save-store" onclick="saveOnlineStoreSettings()">Guardar loja</button>
           </div>
         </div>
 
@@ -1611,6 +1611,7 @@
           <button type="button" class="mode-btn active" id="online-tab-config" onclick="switchOnlineTab('config', this)">Configuracao</button>
           <button type="button" class="mode-btn" id="online-tab-products" onclick="switchOnlineTab('products', this)">Produtos</button>
           <button type="button" class="mode-btn" id="online-tab-campaigns" onclick="switchOnlineTab('campaigns', this)">Campanhas e promoções</button>
+          <button type="button" class="mode-btn" id="online-tab-delivery" onclick="switchOnlineTab('delivery', this)">Tarifas de entrega</button>
           <button type="button" class="mode-btn" id="online-tab-orders" onclick="switchOnlineTab('orders', this)">Encomendas</button>
           <button type="button" class="mode-btn" id="online-tab-finance" onclick="switchOnlineTab('finance', this)">Finanças e análise</button>
         </div>
@@ -1620,6 +1621,7 @@
           <section class="online-store-card">
             <div class="card-title">Configuracao da loja</div>
             <button type="button" class="filter-btn ghost online-campaign-settings-link" onclick="switchOnlineTab('campaigns')">Configurar campanhas e promoções</button>
+            <button type="button" class="filter-btn ghost online-campaign-settings-link" onclick="switchOnlineTab('delivery')">Configurar tarifas de entrega</button>
             <div class="online-store-form">
               <label class="online-store-toggle">
                 <input type="checkbox" id="online-active">
@@ -1691,34 +1693,6 @@
                 </div>
               </div>
 
-              <details class="form-group online-wide online-store-preferences">
-                <summary>Tarifas e zonas de entrega</summary>
-                <div class="online-delivery-heading">
-                  <div>
-                    <p>Defina o preço e o prazo por bairro ou grupo de bairros. Os clientes podem consultar estes valores na loja.</p>
-                    <p id="online-delivery-notice" role="status"></p>
-                  </div>
-                  <button type="button" class="filter-btn" id="online-delivery-add">Adicionar zona</button>
-                </div>
-                <div id="online-delivery-zones"></div>
-                <p id="online-delivery-error" role="alert"></p>
-                <small class="online-field-help">Use 0 Kz para entrega grátis. Uma tarifa em branco aparece como «A confirmar». Clique em Guardar loja para publicar as alterações.</small>
-                <template id="online-delivery-zone-template">
-                  <fieldset class="online-delivery-zone">
-                    <legend>Zona de entrega</legend>
-                    <div class="online-delivery-fields">
-                      <label>Bairro ou zona<input class="form-input" type="text" maxlength="100" data-delivery-name placeholder="Ex.: Talatona"></label>
-                      <label>Município (opcional)<input class="form-input" type="text" maxlength="80" data-delivery-municipality></label>
-                      <label>Tarifa (Kz)<input class="form-input" type="text" inputmode="decimal" maxlength="20" data-delivery-fee placeholder="A confirmar"></label>
-                      <label>Prazo estimado<input class="form-input" type="text" maxlength="80" data-delivery-eta placeholder="Ex.: 1 a 2 dias"></label>
-                    </div>
-                    <label>Bairros incluídos ou nomes alternativos
-                      <textarea class="form-input" rows="2" maxlength="1000" data-delivery-aliases placeholder="Um nome por linha (opcional)"></textarea>
-                    </label>
-                    <button type="button" class="filter-btn ghost" data-delivery-remove>Remover zona</button>
-                  </fieldset>
-                </template>
-              </details>
               <details class="form-group online-wide online-store-preferences">
                 <summary>Guias de tamanhos</summary>
                 <label class="form-label" for="online-size-guides">Guias por categoria</label>
@@ -1969,6 +1943,57 @@
             </div>
             <footer class="online-campaign-head"><p id="campaign-editor-status" role="status"></p>
               <button type="submit" class="filter-btn primary" id="campaign-save">Guardar rascunho</button></footer>
+          </form>
+        </dialog>
+
+        <section class="online-store-card online-tab-panel" id="online-panel-delivery" style="display:none;" aria-labelledby="online-delivery-title">
+          <div class="online-delivery-heading">
+            <div>
+              <h2 class="card-title" id="online-delivery-title">Zonas e tarifas de entrega</h2>
+              <p>Defina os valores e prazos que os clientes veem na loja e no carrinho.</p>
+            </div>
+            <div class="online-delivery-actions">
+              <a class="filter-btn ghost" id="online-delivery-public-link" target="_blank" rel="noopener noreferrer" hidden>Ver loja</a>
+              <button type="button" class="filter-btn primary" id="online-delivery-add" disabled>Adicionar zona</button>
+            </div>
+          </div>
+          <div class="online-delivery-filters" id="online-delivery-filters" hidden>
+            <label>Pesquisar zona<input type="search" class="form-input" id="online-delivery-search" placeholder="Bairro, município ou nome alternativo"></label>
+            <label>Tipo de tarifa<select class="form-input" id="online-delivery-filter">
+              <option value="all">Todas</option><option value="fixed">Com preço</option><option value="free">Grátis</option><option value="quote">A confirmar</option>
+            </select></label>
+          </div>
+          <p id="online-delivery-notice" role="status"></p>
+          <div id="online-delivery-zones"></div>
+        </section>
+
+        <dialog class="online-delivery-editor" id="online-delivery-editor" aria-labelledby="online-delivery-editor-title">
+          <form id="online-delivery-form" novalidate>
+            <header class="online-delivery-heading">
+              <h2 id="online-delivery-editor-title">Adicionar zona</h2>
+              <button type="button" class="filter-btn ghost" id="online-delivery-close" aria-label="Fechar">×</button>
+            </header>
+            <div class="online-delivery-editor-body">
+              <div class="online-delivery-fields">
+                <label>Bairro ou zona<input class="form-input" type="text" maxlength="100" id="online-delivery-name" placeholder="Ex.: Hoji Ya Henda" required></label>
+                <label>Município (opcional)<input class="form-input" type="text" maxlength="80" id="online-delivery-municipality"></label>
+                <label>Tipo de tarifa<select class="form-input" id="online-delivery-mode"><option value="fixed">Preço fixo</option><option value="free">Grátis</option><option value="quote">A confirmar</option></select></label>
+                <label id="online-delivery-fee-field">Tarifa (Kz)<input class="form-input" type="text" inputmode="decimal" maxlength="20" id="online-delivery-fee" placeholder="Ex.: 500"></label>
+                <label>Prazo estimado<input class="form-input" type="text" maxlength="80" id="online-delivery-eta" placeholder="Ex.: 1 dia ou no mesmo dia"></label>
+              </div>
+              <label>Bairros incluídos ou nomes alternativos
+                <textarea class="form-input" rows="2" maxlength="1000" id="online-delivery-aliases" placeholder="Um nome por linha (opcional)"></textarea>
+              </label>
+              <div class="online-delivery-preview">
+                <strong>Como aparece na loja</strong>
+                <p id="online-delivery-preview"></p>
+              </div>
+              <p id="online-delivery-error" role="alert"></p>
+            </div>
+            <footer class="online-delivery-actions online-delivery-editor-footer">
+              <button type="button" class="filter-btn ghost" id="online-delivery-remove" hidden>Remover zona</button>
+              <button type="submit" class="filter-btn primary" id="online-delivery-save">Guardar zona</button>
+            </footer>
           </form>
         </dialog>
 

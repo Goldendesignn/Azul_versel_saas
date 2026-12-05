@@ -1,116 +1,265 @@
 var onlineDeliveryZones = (function() {
   var maximum = 40;
-  var zoneList;
-  var addButton;
-  var notice;
-  var template;
+  var escape = storefrontPromotions.escape;
+  var state = { organization:"", zones:[], request:0, loading:true, saving:false, active:false, slug:"" };
+  var editing;
+  var editor;
+
+  function element(key) { return document.getElementById("online-delivery-" + key); }
+
+  function tariffType(fee) {
+    return fee == null ? "quote" : fee === 0 ? "free" : "fixed";
+  }
+
+  function tariffLabel(fee) {
+    return fee == null ? "A confirmar" : fee === 0 ? "Grátis" : storefrontPromotions.currency(fee);
+  }
+
+  function displayZones(raw) {
+    return raw.map(function(row,index) {
+      return { index:index, zone:storefrontDeliveryZones({delivery_zones:[row]})[0] };
+    }).filter(function(row) { return row.zone; });
+  }
+
+  function showStatus(message) {
+    element("error").textContent = message || "";
+  }
+
+  function renderList(message) {
+    var add = element("add");
+    var filters = element("filters");
+    var link = element("public-link");
+    var list = element("zones");
+    var zones = displayZones(state.zones);
+    add.disabled = state.loading || state.zones.length >= maximum;
+    filters.hidden = !zones.length;
+    link.hidden = !state.active;
+    if (state.active) link.href = getOnlineStorePublicUrl({slug:state.slug});
+    else link.removeAttribute("href");
+
+    var query = storefrontDeliverySearchKey(element("search").value).split(" ").filter(Boolean);
+    var filter = element("filter").value;
+    var matches = zones.filter(function(row) {
+      var zone = row.zone;
+      var text = storefrontDeliverySearchKey([zone.name,zone.municipality].concat(zone.aliases).join(" "));
+      return (filter === "all" || tariffType(zone.fee) === filter) &&
+        query.every(function(word) { return text.includes(word); });
+    });
+    element("notice").textContent = message || (zones.length ?
+      matches.length + " de " + zones.length + (zones.length === 1 ? " zona" : " zonas") :
+      "Ainda não há zonas. Use Adicionar zona para criar a primeira.");
+
+    list.innerHTML = matches.map(function(row) {
+      var zone = row.zone;
+      return '<article class="online-delivery-row"><div class="online-delivery-place"><h3>' + escape(zone.name) + '</h3>' +
+        (zone.municipality ? '<p>' + escape(zone.municipality) + '</p>' : '') +
+        (zone.aliases.length ? '<p>' + escape(zone.aliases.join(", ")) + '</p>' : '') +
+        '</div><div class="online-delivery-values"><strong>' + escape(tariffLabel(zone.fee)) + '</strong>' +
+        '<small>' + escape(zone.eta || "Prazo a confirmar") + '</small></div>' +
+        '<button type="button" class="filter-btn ghost" data-delivery-edit="' + row.index +
+        '" aria-label="Editar ' + escape(zone.name) + '">' + storefrontIcons.svg("file-text") + 'Editar</button></article>';
+    }).join("");
+  }
+
+  function adopt(settings) {
+    var zones = settings?.storefront_preferences?.delivery_zones;
+    state.zones = Array.isArray(zones) ? zones : [];
+    state.active = !!settings?.active;
+    state.slug = settings?.slug || "";
+  }
+
+  async function load() {
+    setup();
+    if (!editor) return;
+    var organization = getAzulOrganizationId();
+    if (!organization) return;
+    var request = ++state.request;
+    var changed = state.organization !== organization;
+    state.organization = organization;
+    state.loading = true;
+    if (changed) {
+      adopt(null);
+      element("search").value = "";
+      element("filter").value = "all";
+      if (editor.open) editor.close();
+    }
+    renderList("A carregar zonas de entrega…");
+    try {
+      var result = await supabaseClient.from("online_store_settings").select("active,slug,storefront_preferences")
+        .eq("organization_id",organization).maybeSingle();
+      if (request !== state.request || organization !== getAzulOrganizationId()) return;
+      if (result.error) throw result.error;
+      adopt(result.data);
+      state.loading = false;
+      renderList();
+    } catch (error) {
+      if (request !== state.request || organization !== getAzulOrganizationId()) return;
+      renderList("Não foi possível carregar as tarifas. Clique em Atualizar.");
+    }
+  }
+
+  function parseFee(text) {
+    text = text.trim();
+    if (!/^(?:\d{1,10}|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(text)) return NaN;
+    return Number(text.replace(/[ \u00a0\u202f]/g,"").replace(",","."));
+  }
+
+  function selectedFee() {
+    var mode = element("mode").value;
+    if (mode === "free") return 0;
+    if (mode === "quote") return null;
+    return parseFee(element("fee").value);
+  }
+
+  function renderPreview() {
+    var mode = element("mode").value;
+    element("fee-field").hidden = mode !== "fixed";
+    element("fee").disabled = mode !== "fixed";
+    var name = element("name").value.trim() || "Bairro ou zona";
+    var fee = selectedFee();
+    var eta = element("eta").value.trim() || "Prazo a confirmar";
+    element("preview").textContent = name + " · " + (Number.isNaN(fee) ? "Tarifa por indicar" : tariffLabel(fee)) + " · " + eta;
+  }
+
+  function open(index) {
+    if (state.loading || state.saving || state.organization !== getAzulOrganizationId()) return;
+    var row = state.zones[index];
+    var zone = row && storefrontDeliveryZones({delivery_zones:[row]})[0];
+    if ((!zone && index !== null) || (index === null && state.zones.length >= maximum)) return;
+    editing = { index:index, organization:state.organization, base:state.zones };
+    element("editor-title").textContent = zone ? "Editar zona" : "Adicionar zona";
+    element("name").value = zone?.name || "";
+    element("municipality").value = zone?.municipality || "";
+    element("fee").value = zone?.fee == null ? "" : String(zone.fee);
+    element("mode").value = zone ? tariffType(zone.fee) : "fixed";
+    element("eta").value = zone?.eta || "";
+    element("aliases").value = (zone?.aliases || []).join("\n");
+    element("remove").hidden = !zone;
+    element("remove").dataset.confirm = "";
+    element("remove").textContent = "Remover zona";
+    editor.querySelectorAll("[aria-invalid]").forEach(function(field) { field.removeAttribute("aria-invalid"); });
+    showStatus("");
+    renderPreview();
+    editor.showModal();
+    element("name").focus();
+  }
+
+  function invalid(field,message) {
+    element(field).setAttribute("aria-invalid","true");
+    element(field).focus();
+    showStatus(message);
+  }
+
+  function readZone() {
+    var name = element("name").value.trim();
+    var municipality = element("municipality").value.trim();
+    var eta = element("eta").value.trim();
+    var aliases = element("aliases").value.split(/\r?\n/).map(function(alias) { return alias.trim(); }).filter(Boolean);
+    var fee = selectedFee();
+    if (!name) { invalid("name","Indique o nome do bairro ou da zona."); return; }
+    if (Number.isNaN(fee) || fee > 1000000000) { invalid("fee","Indique uma tarifa válida em Kz."); return; }
+    if (aliases.length > 12 || aliases.some(function(alias) { return alias.length > 80; })) {
+      invalid("aliases","Use até 12 nomes, com até 80 caracteres cada.");
+      return;
+    }
+    var existing = new Map();
+    displayZones(editing.base).filter(function(row) { return row.index !== editing.index; }).forEach(function(row) {
+      [row.zone.name].concat(row.zone.aliases).forEach(function(label) {
+        existing.set(storefrontDeliverySearchKey(label),row.zone.name);
+      });
+    });
+    var duplicate = [name].concat(aliases).findIndex(function(alias) { return existing.has(storefrontDeliverySearchKey(alias)); });
+    if (duplicate >= 0) {
+      var label = duplicate ? aliases[duplicate-1] : name;
+      invalid(duplicate ? "aliases" : "name",'O nome "' + label + '" já pertence à zona "' + existing.get(storefrontDeliverySearchKey(label)) + '".');
+      return;
+    }
+    var seen = new Set([storefrontDeliverySearchKey(name)]);
+    aliases = aliases.filter(function(alias) {
+      var key = storefrontDeliverySearchKey(alias);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return { name:name, fee:fee, ...(eta ? { eta:eta } : {}), ...(municipality ? { municipality:municipality } : {}),
+      ...(aliases.length ? { aliases:aliases } : {}) };
+  }
+
+  async function save(zone) {
+    var pending = editing;
+    if (!pending || state.saving || pending.organization !== getAzulOrganizationId()) return;
+    var next = pending.base.slice();
+    if (pending.index === null) next.push(zone);
+    else if (!zone) next.splice(pending.index,1);
+    else next[pending.index] = zone;
+    state.saving = true;
+    [element("close"),element("remove"),element("save")].forEach(function(button) { button.disabled = true; });
+    showStatus("A guardar zona…");
+    try {
+      var result = await supabaseClient.rpc("save_online_delivery_zones",{
+        p_org_id:pending.organization,p_zones:next,p_expected_zones:pending.base
+      });
+      if (result.error) throw result.error;
+      if (pending.organization !== getAzulOrganizationId() || pending.organization !== state.organization) return;
+      state.request++;
+      state.loading = false;
+      adopt(result.data);
+      if (onlineStoreSettings?.organization_id === pending.organization) {
+        onlineStoreSettings.storefront_preferences = result.data.storefront_preferences;
+      }
+      try {
+        localStorage.setItem("azul_online_store_updated",JSON.stringify({
+          organization_id:pending.organization,slug:state.slug,delivery_zones_changed:true,at:Date.now()
+        }));
+      } catch (error) {}
+      editor.close();
+      var message = !zone ? "Zona removida." : state.active ? "Zona guardada e disponível na loja." : "Zona guardada. Estará disponível quando ativar a loja.";
+      renderList(message);
+    } catch (error) {
+      showStatus(error.message || "Não foi possível guardar a zona.");
+    } finally {
+      state.saving = false;
+      [element("close"),element("remove"),element("save")].forEach(function(button) { button.disabled = false; });
+    }
+  }
 
   function setup() {
-    if (zoneList) return;
-    zoneList = document.getElementById("online-delivery-zones");
-    if (!zoneList) return;
-    addButton = document.getElementById("online-delivery-add");
-    notice = document.getElementById("online-delivery-notice");
-    template = document.getElementById("online-delivery-zone-template");
-    addButton.addEventListener("click",function() {
-      if (zoneList.children.length < maximum) add({}).focus();
+    if (editor) return;
+    editor = element("editor");
+    if (!editor) return;
+    element("search").addEventListener("input",function() { renderList(); });
+    element("filter").addEventListener("change",function() { renderList(); });
+    element("add").addEventListener("click",function() { open(null); });
+    element("zones").addEventListener("click",function(event) {
+      var button = event.target.closest("[data-delivery-edit]");
+      if (button) open(Number(button.dataset.deliveryEdit));
     });
-    zoneList.addEventListener("click",function(event) {
-      var remove = event.target.closest("[data-delivery-remove]");
-      if (!remove) return;
-      var row = remove.closest("fieldset");
-      var next = row.nextElementSibling || row.previousElementSibling;
-      row.remove();
-      refresh();
-      (next?.querySelector("[data-delivery-name]") || addButton).focus();
+    element("close").addEventListener("click",function() { editor.close(); });
+    editor.addEventListener("cancel",function(event) { if (state.saving) event.preventDefault(); });
+    element("form").addEventListener("input",function(event) {
+      event.target.removeAttribute("aria-invalid");
+      showStatus("");
+      element("remove").dataset.confirm = "";
+      element("remove").textContent = "Remover zona";
+      renderPreview();
     });
-    zoneList.addEventListener("input",function(event) {
-      var row = event.target.closest("fieldset");
-      if (row) row.querySelectorAll("[aria-invalid]").forEach(function(field) { field.removeAttribute("aria-invalid"); });
-      document.getElementById("online-delivery-error").textContent = "";
+    element("form").addEventListener("submit",function(event) {
+      event.preventDefault();
+      var zone = readZone();
+      if (zone) save(zone);
     });
-  }
-
-  function refresh() {
-    var count = zoneList.children.length;
-    addButton.disabled = count >= maximum;
-    notice.textContent = count === 0 ? "Ainda não há tarifas configuradas." :
-      count + (count === 1 ? " zona de entrega" : " zonas de entrega");
-  }
-
-  function add(zone) {
-    var row = template.content.firstElementChild.cloneNode(true);
-    row.querySelector("[data-delivery-name]").value = zone.name || "";
-    row.querySelector("[data-delivery-municipality]").value = zone.municipality || "";
-    row.querySelector("[data-delivery-fee]").value = zone.fee == null ? "" : String(zone.fee);
-    row.querySelector("[data-delivery-eta]").value = zone.eta || "";
-    row.querySelector("[data-delivery-aliases]").value = (zone.aliases || []).join("\n");
-    zoneList.append(row);
-    refresh();
-    return row.querySelector("[data-delivery-name]");
-  }
-
-  function load(preferences) {
-    setup();
-    if (!zoneList) return;
-    zoneList.replaceChildren();
-    storefrontDeliveryZones(preferences).forEach(add);
-    document.getElementById("online-delivery-error").textContent = "";
-    refresh();
-  }
-
-  function invalid(field, message) {
-    field.setAttribute("aria-invalid","true");
-    document.getElementById("online-delivery-error").textContent = message;
-    zoneList.closest("details").open = true;
-    field.focus();
-    throw new Error(message);
-  }
-
-  function read() {
-    setup();
-    var seen = new Map();
-    return Array.from(zoneList.children).map(function(row) {
-      var inputs = Object.fromEntries(["name","municipality","fee","eta","aliases"].map(function(key) {
-        return [key,row.querySelector("[data-delivery-" + key + "]")];
-      }));
-      var name = inputs.name.value.trim();
-      var municipality = inputs.municipality.value.trim();
-      var eta = inputs.eta.value.trim();
-      var price = inputs.fee.value.trim();
-      var aliases = inputs.aliases.value.split(/\r?\n/).map(function(value) { return value.trim(); }).filter(Boolean);
-      if (!name && !municipality && !eta && !price && !aliases.length) return null;
-      if (!name) invalid(inputs.name,"Indique o nome do bairro ou da zona.");
-      if (aliases.length > 12 || aliases.some(function(alias) { return alias.length > 80; })) {
-        invalid(inputs.aliases,"Use até 12 nomes, com até 80 caracteres cada, para " + name + ".");
+    element("remove").addEventListener("click",function(event) {
+      var button = event.currentTarget;
+      if (button.dataset.confirm === "true") save(null);
+      else {
+        button.dataset.confirm = "true";
+        button.textContent = "Confirmar remoção";
+        showStatus("A tarifa deixará de estar disponível para novas encomendas.");
       }
-      if (price && !/^(?:\d{1,10}|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(price)) {
-        invalid(inputs.fee,"Introduza uma tarifa válida para " + name + ".");
-      }
-      var fee = price ? Number(price.replace(/[ \u00a0\u202f]/g,"").replace(",",".")) : null;
-      if (fee > 1000000000) invalid(inputs.fee,"Introduza uma tarifa válida para " + name + ".");
-      var keys = new Set();
-      [name].concat(aliases).forEach(function(label,index) {
-        var key = storefrontDeliverySearchKey(label);
-        var field = index ? inputs.aliases : inputs.name;
-        if (seen.has(key)) invalid(field,'O nome "' + label + '" já pertence à zona "' + seen.get(key) + '".');
-        keys.add(key);
-      });
-      keys.forEach(function(key) { seen.set(key,name); });
-      var canonical = storefrontDeliverySearchKey(name);
-      var aliasesSeen = new Set([canonical]);
-      aliases = aliases.filter(function(alias) {
-        var key = storefrontDeliverySearchKey(alias);
-        if (aliasesSeen.has(key)) return false;
-        aliasesSeen.add(key);
-        return true;
-      });
-      return { name:name, fee:fee, ...(eta ? { eta:eta } : {}), ...(municipality ? { municipality:municipality } : {}),
-        ...(aliases.length ? { aliases:aliases } : {}) };
-    }).filter(Boolean);
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",setup);
   else setup();
-  return { load:load, read:read };
+  return { load:load };
 }());
