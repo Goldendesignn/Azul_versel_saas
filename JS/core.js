@@ -9894,6 +9894,7 @@ async function loadOnlineStoreSettings(forceRefresh) {
 
     applyOnlineStoreForm(onlineStoreSettings);
     renderOnlineProductList();
+    if (onlineCurrentTab === "campaigns") window.onlineCampaigns?.refreshVisibility();
     setOnlineStoreStatus(onlineStoreSettings.active ? "Loja online ativa." : "Loja online desativada.", false);
     if (onlineCurrentTab === "orders") loadOnlineOrders();
   } catch (e) {

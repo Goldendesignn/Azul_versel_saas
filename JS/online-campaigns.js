@@ -70,6 +70,18 @@
     valueLabel.textContent = get("mode").value === "kit" ? "Preço do conjunto em Kz" :
       get("mode").value === "percent" ? "Desconto em %" : "Desconto em Kz";
     var promo = readForm();
+    var publication = get("publication-help");
+    var future = promo.starts_at && Date.parse(promo.starts_at) > Date.now();
+    get("save").textContent = promo.enabled ? (future ? "Agendar campanha" : "Publicar campanha") : "Guardar rascunho";
+    var expired = promo.ends_at && Date.parse(promo.ends_at) <= Date.now();
+    publication.textContent = !promo.enabled ? "A campanha ficará invisível para os clientes até ser publicada." : expired
+      ? "Escolha uma data de fim futura para publicar esta campanha." : future
+      ? "A oferta ficará disponível automaticamente na data e hora de início indicadas."
+      : "Ao publicar, a oferta fica disponível aos clientes que cumprirem as condições.";
+    var deliveryHelp = get("shipping-help");
+    var deliveryUnavailable = kind === "shipping" && !hasCampaignDeliveryFees(promo);
+    deliveryHelp.hidden = !deliveryUnavailable;
+    deliveryHelp.textContent = deliveryUnavailable ? "Configure uma tarifa de entrega para um bairro elegível em Configuração da loja para que esta oferta possa dar desconto." : "";
     promo.name = promo.name || types[promo.kind];
     get("preview").innerHTML = storefrontPromotions.paintBanner(promo, "");
     get("preview").querySelectorAll("time").forEach(function(time) {
@@ -78,7 +90,7 @@
     storefrontPromotions.tick(get("preview"),0);
   }
 
-  function openEditor(row, duplicate) {
+  function openEditor(row, duplicate, publish) {
     if (state.organization !== getAzulOrganizationId()) return;
     var form = get("form");
     form.reset();
@@ -94,7 +106,7 @@
       quantity:r.quantity || 2, limit:r.limit || 0
     };
     Object.entries(defaults).forEach(function(entry) { get(entry[0]).value = entry[1]; });
-    get("enabled").checked = !duplicate && !!row?.enabled;
+    get("enabled").checked = !!publish || (!duplicate && !!row?.enabled);
     get("stackable").checked = !!r.stackable;
     form.elements.starts.value = asLocal(row?.starts_at);
     form.elements.ends.value = asLocal(row?.ends_at);
@@ -110,30 +122,53 @@
     checkList(get("categories"),"campaign_categories",categories,r.categories || []);
     var zones = storefrontDeliveryZones(onlineStoreSettings?.storefront_preferences);
     checkList(get("zones"),"campaign_zones",zones.map(function(zone) { return [zone.name.toLowerCase(),zone.name]; }),r.zones || []);
-    get("editor-title").textContent = state.editing ? "Editar campanha" : "Nova campanha";
+    get("editor-title").textContent = publish ? "Publicar campanha" : state.editing ? "Editar campanha" : "Nova campanha";
     showStatus("");
     configureFields();
     get("editor").showModal();
   }
 
   function stateLabel(row) {
-    if (!row.enabled) return "Pausada";
     if (row.ends_at && Date.parse(row.ends_at) <= Date.now()) return "Terminada";
+    if (!row.enabled) return "Pausada";
     if (row.starts_at && Date.parse(row.starts_at) > Date.now()) return "Agendada";
     return "Ativa";
   }
 
+  function hasCampaignDeliveryFees(row) {
+    var zones = storefrontDeliveryZones(onlineStoreSettings?.storefront_preferences);
+    return zones.some(function(zone) {
+      return zone.fee > 0 && (!row.rules.zones.length || row.rules.zones.includes(zone.name.trim().toLowerCase()));
+    });
+  }
+
+  function storefrontVisibility(row, status) {
+    if (status === "Pausada" || status === "Terminada") return "Invisível na loja";
+    if (status === "Agendada") return "Disponível a partir da data de início";
+    if (onlineStoreSettings?.organization_id === state.organization && !onlineStoreSettings.active) return "Disponível quando a loja estiver ativa";
+    if (row.kind === "shipping") return "Aparece no carrinho para bairros elegíveis";
+    if (row.kind === "coupon") return "Aparece no carrinho ao aplicar o cupão";
+    if (row.kind === "stock") return "Aparece quando os artigos atingem o limite de stock";
+    return { shop:"Visível no catálogo", product:"Visível na ficha do produto", both:"Visível no catálogo e na ficha do produto",
+      none:"Visível pelo link da campanha e no carrinho" }[row.rules.placement] || "";
+  }
+
   function renderList() {
     get("list").innerHTML = state.rows.map(function(row) {
+      var status = stateLabel(row);
       var dates = row.starts_at || row.ends_at ? ' · ' + esc([asLocal(row.starts_at),asLocal(row.ends_at)].filter(Boolean).join(" – ").replaceAll("T"," ")) : "";
+      var feeWarning = row.kind === "shipping" && onlineStoreSettings?.organization_id === state.organization && !hasCampaignDeliveryFees(row);
       return '<article class="online-campaign-row"><div><h3>' + esc(row.name) + '</h3><p>' +
-        esc(types[row.kind]) + ' · ' + esc(stateLabel(row)) + dates + '</p><p>' +
-        esc(storefrontPromotions.offerTerms(row)) + (row.code ? ' · <strong>' + esc(row.code) + '</strong>' : '') + '</p></div>' +
+        esc(types[row.kind]) + ' · <strong>' + esc(status) + '</strong>' + dates + '</p><p>' +
+        esc(storefrontPromotions.offerTerms(row)) + (row.code ? ' · <strong>' + esc(row.code) + '</strong>' : '') + '</p>' +
+        '<p class="online-campaign-visibility">' + esc(storefrontVisibility(row,status)) + '</p>' +
+        (feeWarning ? '<p class="online-campaign-attention">Sem bairros elegíveis com tarifa de entrega.</p>' : '') + '</div>' +
         '<div class="online-campaign-actions" data-campaign-id="' + esc(row.id) + '">' +
+        (status === "Pausada" ? '<button type="button" class="filter-btn" data-action="publish">Publicar</button>' : '') +
         '<button type="button" class="filter-btn ghost" data-action="edit">Editar</button>' +
         '<button type="button" class="filter-btn ghost" data-action="duplicate">Duplicar</button>' +
         (row.enabled ? '<button type="button" class="filter-btn ghost" data-action="pause">Pausar</button>' : '') +
-        (row.enabled && ["sale","flash","coupon","bundle"].includes(row.kind)
+        (row.enabled && status !== "Terminada" && ["sale","flash","coupon","bundle"].includes(row.kind)
           ? '<button type="button" class="filter-btn ghost" data-action="share">Copiar link</button>' : '') +
         '</div></article>';
     }).join("");
@@ -187,6 +222,10 @@
     if (org !== state.organization) return;
     var data = readForm();
     if (!data.name) { showStatus("Indique o nome da campanha."); return; }
+    if (data.enabled && data.ends_at && Date.parse(data.ends_at) <= Date.now()) {
+      showStatus("Escolha uma data de fim futura para publicar esta campanha.");
+      return;
+    }
     if (data.kind === "coupon" && !data.code) { showStatus("Indique um código válido de 3 a 24 caracteres."); return; }
     if (data.rules.mode === "kit" && data.rules.products.length < 2) {
       showStatus("Escolha pelo menos dois artigos do conjunto.");
@@ -204,7 +243,8 @@
       if (org !== state.organization || org !== getAzulOrganizationId()) return;
       saved(row);
       get("editor").close();
-      toast("Campanha guardada.","success");
+      var status = stateLabel(row);
+      toast(status === "Ativa" ? "Campanha publicada." : status === "Agendada" ? "Campanha agendada." : "Campanha guardada.", "success");
     } catch (error) {
       showStatus(error.code === "23503" ? "Guarde primeiro as configurações da loja." : (error.message || "Não foi possível guardar a campanha."));
     } finally {
@@ -219,6 +259,7 @@
     var row = state.rows.find(function(item) { return item.id === button.parentElement.dataset.campaignId; });
     if (!row) return;
     switch (button.dataset.action) {
+      case "publish": openEditor(row,false,true); break;
       case "edit": openEditor(row,false); break;
       case "duplicate": openEditor(row,true); break;
       case "share":
@@ -281,5 +322,7 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",initialize);
   else initialize();
-  window.onlineCampaigns = { load:load, report:report };
+  window.onlineCampaigns = { load:load, report:report, refreshVisibility:function() {
+    if (state.organization === getAzulOrganizationId() && state.rows.length) renderList();
+  } };
 }());

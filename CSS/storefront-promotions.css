@@ -176,6 +176,8 @@
 
 .online-campaign-row h3 { margin: 0 0 2px; font-size: 1rem; }
 .online-campaign-row p { margin: 4px 0 0; font-size: 0.86rem; }
+.online-campaign-visibility { color: var(--muted); }
+.online-campaign-attention { color: var(--red); }
 .online-campaign-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .online-campaign-dialog {
@@ -232,6 +234,9 @@
 .online-campaign-pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
 .online-campaign-fields .online-campaign-check,
 .online-campaign-choices label { display: flex; align-items: center; gap: 7px; line-height: 1.4; }
+
+.online-campaign-publication { padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.online-campaign-publication p { margin: 5px 0 0; font-size: .84rem; color: var(--muted); }
 
 .online-campaign-choices {
   display: grid;

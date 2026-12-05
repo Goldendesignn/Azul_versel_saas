@@ -1877,7 +1877,10 @@
                   <label>Início · Angola<input class="form-input" type="datetime-local" name="starts"></label>
                   <label>Fim · Angola<input class="form-input" type="datetime-local" name="ends"></label>
                 </div>
-                <label class="online-campaign-check"><input id="campaign-enabled" type="checkbox"> Ativar ou agendar campanha</label>
+                <div class="online-campaign-publication">
+                  <label class="online-campaign-check"><input id="campaign-enabled" type="checkbox" aria-describedby="campaign-publication-help"> Publicar na loja</label>
+                  <p id="campaign-publication-help"></p>
+                </div>
                 <div class="online-campaign-pair" data-campaign-kinds="sale flash coupon bundle">
                   <label>Tipo de desconto<select class="form-input" id="campaign-mode">
                     <option value="percent">Percentagem</option><option value="fixed">Valor fixo por carrinho</option>
@@ -1913,7 +1916,8 @@
                 </details>
                 <details data-campaign-kinds="shipping">
                   <summary>Zonas elegíveis</summary>
-                  <p>Sem seleção, inclui todas as zonas com preço configurado.</p>
+                  <p>Sem seleção, inclui todos os bairros com tarifa de entrega. O cliente vê a vantagem no carrinho ao escolher o bairro.</p>
+                  <p id="campaign-shipping-help" hidden></p>
                   <div id="campaign-zones" class="online-campaign-choices"></div>
                 </details>
                 <details data-campaign-kinds="sale flash bundle">
@@ -1936,7 +1940,7 @@
               <aside class="online-campaign-preview"><h3>Pré-visualização móvel</h3><div id="campaign-preview"></div></aside>
             </div>
             <footer class="online-campaign-head"><p id="campaign-editor-status" role="status"></p>
-              <button type="submit" class="filter-btn primary" id="campaign-save">Guardar campanha</button></footer>
+              <button type="submit" class="filter-btn primary" id="campaign-save">Guardar rascunho</button></footer>
           </form>
         </dialog>
 
