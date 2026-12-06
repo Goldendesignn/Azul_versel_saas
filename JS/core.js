@@ -17,6 +17,7 @@ var servicesLoading = false;
 var saleCatalogMode = "products";
 var saleSaveInProgress = false;
 var purchaseSaveInProgress = false;
+var purchaseAttempt = null;
 var expenseSaveInProgress = false;
 var clientPaymentInProgress = false;
 var supplierPaymentInProgress = false;
@@ -4174,221 +4175,61 @@ function getPurchaseStockUpdate(currentWarehouse, currentShop, quantity) {
   };
 }
 
-async function upsertProductFromPurchase(item, supplier) {
-  var organizationId = getAzulOrganizationId();
-
-  var productName = String(item.prod || item.name || "").trim();
-  var quantity = Number(item.qty || item.quantity) || 0;
-  var purchasePrice = Number(item.pa || item.purchasePrice || item.purchase_price || item.price) || 0;
-  var salePrice = Number(item.pv || item.salePrice || item.sale_price || item.targetMargin) || 0;
-  var category = String(item.category || item.categorie || "").trim();
-  var code = String(item.code || "").trim();
-  var photo = String(item.photo || "").trim();
-  var unit = normalizeMeasureUnit(item.unit || item.measureUnit || item.measure_unit || "unidade");
-  var variations = parseVariationList(item.variations || item.variation || "");
-  var variation = variations.join(" | ");
-
-  if (!productName || quantity <= 0) {
-    throw new Error("Produto ou quantidade invalida.");
-  }
-
-  var existingQuery = supabaseClient
-    .from("products")
-    .select("*")
-    .eq("organization_id", organizationId);
-
-  if (code) {
-    existingQuery = existingQuery.eq("code", code);
-  } else {
-    existingQuery = existingQuery
-      .eq("name", productName)
-      .eq("unit", unit)
-      .eq("variation", variation)
-      .eq("purchase_price", purchasePrice)
-      .eq("sale_price", salePrice);
-  }
-
-  var existingResult = await existingQuery
-    .order("created_at", { ascending: false })
-    .limit(1);
-
-  if (existingResult.error) {
-    throw existingResult.error;
-  }
-
-  var existingProduct = existingResult.data && existingResult.data.length
-    ? existingResult.data[0]
-    : null;
-
-  if (existingProduct) {
-    var currentWarehouse = Number(existingProduct.stock_warehouse) || 0;
-    var currentShop = Number(existingProduct.stock_shop) || 0;
-    var stockUpdate = getPurchaseStockUpdate(currentWarehouse, currentShop, quantity);
-
-    var updateResult = await supabaseClient
-      .from("products")
-      .update({
-        supplier: supplier || existingProduct.supplier || "",
-        category: category || existingProduct.category || "",
-        code: code || existingProduct.code || "",
-        photo: photo || existingProduct.photo || "",
-        unit: unit || normalizeMeasureUnit(existingProduct.unit),
-        variation: variation || existingProduct.variation || "",
-        variations: variations.length ? variations : existingProduct.variations || [],
-        purchase_price: purchasePrice || Number(existingProduct.purchase_price) || 0,
-        sale_price: salePrice || Number(existingProduct.sale_price) || 0,
-        stock_warehouse: stockUpdate.stock_warehouse,
-        stock_shop: stockUpdate.stock_shop
-      })
-      .eq("id", existingProduct.id)
-      .select()
-      .limit(1);
-
-    if (updateResult.error) throw updateResult.error;
-
-    return updateResult.data && updateResult.data.length
-      ? updateResult.data[0]
-      : existingProduct;
-  }
-
-  var insertResult = await supabaseClient
-    .from("products")
-    .insert({
-      organization_id: organizationId,
-      name: productName,
-      category: category,
-      supplier: supplier || "",
-      code: code,
-      photo: photo,
-      unit: unit,
-      variation: variation,
-      variations: variations,
-      purchase_price: purchasePrice,
-      sale_price: salePrice,
-      stock_warehouse: isWarehouseStockMode() ? quantity : 0,
-      stock_shop: isWarehouseStockMode() ? 0 : quantity,
-      min_stock: 0
-    })
-    .select()
-    .limit(1);
-
-  if (insertResult.error) throw insertResult.error;
-
-  if (!insertResult.data || !insertResult.data.length) {
-    throw new Error("Produto inserido, mas nao retornado pelo Supabase. Verifica a policy SELECT da tabela products.");
-  }
-
-  return insertResult.data[0];
-}
-
-
 async function savePurchaseToSupabase(data) {
   var organizationId = getAzulOrganizationId();
-  var audit = await getAzulAuditFields();
+  if (!organizationId || (data.organizationId && data.organizationId !== organizationId)) {
+    throw new Error("Abra a empresa da compra antes de voltar a registar.");
+  }
 
   var supplier = String(data.forn || data.supplier || "").trim();
-  await upsertSupplierToSupabase({ name: supplier });
-  var items = data.items || data.products || [];
-  var isCredito = !!data.credit;
-  var totalPaidFromLines = (data.payments || []).reduce(function(sum, line) {
-    return sum + (Number(line.montant) || 0);
-  }, 0);
-
-  if (!supplier) {
-    throw new Error("Fornecedor obrigatorio.");
-  }
-
-  if (!items.length) {
-    throw new Error("Adiciona pelo menos um produto.");
-  }
-
-  var total = items.reduce(function (sum, item) {
-    var qty = Number(item.qty || item.quantity) || 0;
-    var price = Number(item.pa || item.purchasePrice || item.purchase_price) || 0;
-    return sum + qty * price;
-  }, 0);
-  
-  var paidAmount = isCredito
-  ? Math.min(total, Number(data.paidAmount || totalPaidFromLines || 0) || 0)
-  : total;
-
-  var remainingAmount = isCredito
-    ? Math.max(0, total - paidAmount)
-    : 0;
-
-  var purchaseItems = [];
-
-  for (var i = 0; i < items.length; i++) {
-    var savedProduct = await upsertProductFromPurchase(items[i], supplier);
-
-  purchaseItems.push({
-    product_id: savedProduct.id,
-    product_name: savedProduct.name,
-    category: savedProduct.category || "",
-    code: savedProduct.code || "",
-    photo: savedProduct.photo || "",
-    variation: savedProduct.variation || "",
-    variations: savedProduct.variations || [],
-    purchase_price: Number(savedProduct.purchase_price) || 0,
-    sale_price: Number(savedProduct.sale_price) || 0,
-    quantity: Number(items[i].qty || items[i].quantity) || 0,
-    unit: normalizeMeasureUnit(items[i].unit || savedProduct.unit || "unidade"),
-    supplier: supplier
+  if (!supplier) throw new Error("Indique o fornecedor.");
+  var items = (data.items || data.products || []).map(function(item) {
+    return {
+      name: String(item.prod || item.name || "").trim(),
+      code: String(item.code || "").trim(),
+      category: String(item.category || item.categorie || "").trim(),
+      photo: String(item.photo || "").trim(),
+      unit: normalizeMeasureUnit(item.unit || item.measureUnit || item.measure_unit || "unidade"),
+      variations: parseVariationList(item.variations || item.variation || ""),
+      quantity: Number(item.qty || item.quantity) || 0,
+      purchase_price: Number(item.pa || item.purchasePrice || item.purchase_price || item.price) || 0,
+      sale_price: Number(item.pv || item.salePrice || item.sale_price || item.targetMargin) || 0
+    };
   });
+  if (!items.length) throw new Error("Adicione pelo menos um produto.");
+  var paid = (data.payments || []).reduce(function(total, line) {
+    return total + (Number(line.montant) || 0);
+  }, 0);
 
-  }
-
-  var purchaseResult = await supabaseClient.rpc("create_purchase_for_org", {
+  // The initial call and any offline retry must reuse the same transaction ID.
+  data.organizationId = organizationId;
+  data.requestId = data.requestId || crypto.randomUUID();
+  data.stockMode = data.stockMode || getStockMode();
+  var result = await supabaseClient.rpc("register_inventory_purchase", {
     p_organization_id: organizationId,
+    p_request_id: data.requestId,
     p_supplier: supplier,
-    p_total: total,
-    p_paid_amount: paidAmount,
-    p_remaining_amount: remainingAmount,
-    p_is_credit: remainingAmount > 0,
-    p_created_at: data.purchaseDate ? data.purchaseDate + "T12:00:00" : null,
-    p_items: purchaseItems
+    p_is_credit: !!data.credit,
+    p_paid_amount: Number(data.paidAmount || paid || 0) || 0,
+    p_created_at: data.purchaseDate ? String(data.purchaseDate).slice(0, 10) + "T12:00:00+01:00" : null,
+    p_stock_mode: data.stockMode,
+    p_items: items
   });
 
-  if (purchaseResult.error) {
-    throw purchaseResult.error;
+  if (result.error) throw result.error;
+  var purchase = result.data;
+  if (!purchase?.id) throw new Error("Não foi possível confirmar a compra. Volte a registar para verificar.");
+  if (organizationId === getAzulOrganizationId()) {
+    await updateAzulAuditFields("purchases", purchase.id);
+    await createAzulNotification({
+      actionType: "purchase:create",
+      title: getAzulCurrentUserName() + " registou uma compra",
+      message: supplier + " - " + fmt(purchase.total),
+      sourceType: "purchase",
+      sourceId: purchase.id,
+      details: { supplier: supplier, total: purchase.total, remaining_amount: purchase.remaining_amount }
+    });
   }
-
-  var purchase = purchaseResult.data;
-  await updateAzulAuditFields("purchases", purchase.id, audit);
-  
-  var purchaseLinesAccounting = [
-    { account: "13", debit: total, credit: 0 }
-  ];
-  
-  if (paidAmount > 0) {
-    purchaseLinesAccounting.push({ account: "11", debit: 0, credit: paidAmount });
-  }
-  
-  if (remainingAmount > 0) {
-    purchaseLinesAccounting.push({ account: "21", debit: 0, credit: remainingAmount });
-  }
-  
-  await createAccountingEntry(
-    "purchase",
-    purchase.id,
-    String(purchase.created_at || "").slice(0, 10),
-    "Compra fornecedor " + supplier,
-    purchaseLinesAccounting
-  );
-
-  await createAzulNotification({
-    actionType: "purchase:create",
-    title: getAzulCurrentUserName() + " registou uma compra",
-    message: supplier + " - " + fmt(total),
-    sourceType: "purchase",
-    sourceId: purchase.id,
-    details: {
-      supplier: supplier,
-      total: total,
-      remaining_amount: remainingAmount
-    }
-  });
-
   return purchase;
 }
 
@@ -11042,7 +10883,8 @@ async function validateImportToStock() {
 
     var purchase = await savePurchaseToSupabase({
       supplier: order.supplier,
-      purchaseDate: order.arrived_at || new Date().toISOString().slice(0, 10),
+      purchaseDate: order.arrived_at || null,
+      requestId: order.id,
       credit: false,
       items: purchaseItems
     });
@@ -14523,7 +14365,7 @@ function renderPagamentoLines() {
 }
 
 async function saveCompra() {
-  if (!requireAzulAction("purchase:create", "registar achat")) return;
+  if (!requireAzulAction("purchase:create", "registar uma compra")) return;
 
   if (purchaseSaveInProgress) {
     toast("Compra ja esta a ser registada. Aguarde...", "error");
@@ -14567,22 +14409,29 @@ async function saveCompra() {
   }
 
   var purchasePayload = {
+    organizationId: getAzulOrganizationId(),
+    stockMode: getStockMode(),
     forn: supplier,
     items: items,
     credit: document.getElementById("a-credit").checked,
     payments: paiementLines || []
   };
+  var signature = JSON.stringify(purchasePayload);
+  if (purchaseAttempt?.signature !== signature) {
+    purchaseAttempt = { signature:signature, requestId:crypto.randomUUID() };
+  }
+  purchasePayload.requestId = purchaseAttempt.requestId;
 
   try {
-   await savePurchaseToSupabase(purchasePayload);
-
-    toast("Compra registado!", "success");
+    await savePurchaseToSupabase(purchasePayload);
+    purchaseAttempt = null;
+    toast("Compra registada!", "success");
 
     document.getElementById("a-forn").value = "";
     document.getElementById("a-credit").checked = false;
 
     initCompraLines();
-    await loadProducts(true);
+    await loadProducts(true).catch(function(error) { console.warn("Erro a atualizar stock:", error); });
     if (document.getElementById("achat-panel-historico") && document.getElementById("achat-panel-historico").style.display !== "none") {
       loadCompraHistorique();
     }
@@ -14591,13 +14440,14 @@ async function saveCompra() {
     console.error("Erro Supabase achat:", e);
     if (typeof azulIsOfflineError === "function" && azulIsOfflineError(e)) {
       azulQueueOfflineOperation("purchase", purchasePayload);
-      toast("Sem internet: achat garde pour synchroniser depois.", "success");
+      purchaseAttempt = null;
+      toast("Sem internet. Compra guardada para sincronizar.", "success");
       document.getElementById("a-forn").value = "";
       document.getElementById("a-credit").checked = false;
       initCompraLines();
       return;
     }
-    toast("Erro ao registar achat: " + (e.message || e), "error");
+    toast("Erro ao registar compra: " + (e.message || e), "error");
 
   } finally {
     purchaseSaveInProgress = false;

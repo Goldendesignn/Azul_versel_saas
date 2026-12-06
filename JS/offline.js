@@ -164,6 +164,12 @@
       for (var i = 0; i < queue.length; i++) {
         if (queue[i].status === "done") continue;
 
+        if (queue[i].type === "purchase") {
+          var purchase = queue[i].payload;
+          purchase.requestId = purchase.requestId || crypto.randomUUID();
+          purchase.organizationId = purchase.organizationId || getAzulOrganizationId();
+          purchase.stockMode = purchase.stockMode || getStockMode();
+        }
         queue[i].status = "syncing";
         queue[i].attempts = (queue[i].attempts || 0) + 1;
         writeQueue(queue);
