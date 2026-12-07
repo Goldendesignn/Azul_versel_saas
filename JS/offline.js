@@ -168,6 +168,7 @@
           var purchase = queue[i].payload;
           purchase.requestId = purchase.requestId || crypto.randomUUID();
           purchase.organizationId = purchase.organizationId || getAzulOrganizationId();
+          if (purchase.storeId === undefined) purchase.storeId = null;
           purchase.stockMode = purchase.stockMode || getStockMode();
         }
         queue[i].status = "syncing";

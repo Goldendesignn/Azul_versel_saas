@@ -144,6 +144,10 @@
   
     <div class="logo">Azul</div>
     <div class="header-actions">
+      <div class="store-switcher" id="storeSwitcher" hidden>
+        <label for="activeStoreSelect">Boutique</label>
+        <select id="activeStoreSelect" onchange="changeActiveAzulStore(this.value)"></select>
+      </div>
       <div class="notification-wrap" id="notificationWrap">
         <button class="notification-btn" type="button" onclick="toggleAzulNotifications()" aria-label="Notificacoes">
           <span class="notification-symbol">!</span>
@@ -230,8 +234,12 @@
     <button class="tab" data-page="depenses" onclick="goTo('depenses', this)">Despesas</button>
     <button class="tab" data-page="rh" onclick="goTo('rh', this)">Recursos Humanos</button>
     <button class="tab" data-page="forn" onclick="goTo('forn', this)">Fornecedores</button>
+    <button class="tab" data-page="caixa" onclick="goTo('caixa', this)">Caixa</button>
     <button class="tab" data-page="tresorerie" onclick="goTo('tresorerie', this)">Tesouraria</button>
     <button class="tab" data-page="comptabilite" onclick="goTo('comptabilite', this)">Contabilidade</button>
+    <button class="tab" data-page="fiscalidade" onclick="goTo('fiscalidade', this)">Fiscalidade</button>
+    <button class="tab" data-page="fiscal_documents" onclick="goTo('fiscal_documents', this)">Documentos fiscais</button>
+    <button class="tab" data-page="saft" onclick="goTo('saft', this)">SAF-T</button>
     <button class="tab" data-page="corrections" onclick="goTo('corrections', this)">Correcoes</button>
     <button class="tab" data-page="revendeurs" onclick="goTo('revendeurs', this)">Revendedores</button>
     <button class="tab" data-page="online" onclick="goTo('online', this)">Venda Online</button>
@@ -252,8 +260,12 @@
       depenses: '<path d="M12 1v22"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"></path>',
       rh: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
       forn: '<path d="M3 21h18"></path><path d="M5 21V7l8-4v18"></path><path d="M19 21V11l-6-4"></path><path d="M9 9h1"></path><path d="M9 13h1"></path><path d="M9 17h1"></path>',
+      caixa: '<rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M16 12h4"></path><circle cx="8" cy="12" r="2"></circle>',
       tresorerie: '<rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M16 12h4"></path><circle cx="8" cy="12" r="2"></circle>',
       comptabilite: '<path d="M4 19.5V4a2 2 0 0 1 2-2h12v20H6a2 2 0 0 1-2-2.5z"></path><path d="M8 7h6"></path><path d="M8 11h8"></path><path d="M8 15h5"></path>',
+      fiscalidade: '<path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"></path><path d="M19 3l2 2-2 2"></path>',
+      fiscal_documents: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M8 13h8"></path><path d="M8 17h6"></path>',
+      saft: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M8 13h8"></path><path d="M8 17h8"></path><path d="M8 9h2"></path>',
       corrections: '<path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path>',
       revendeurs: '<path d="M3 7h18"></path><path d="M5 7l1 14h12l1-14"></path><path d="M9 7V5a3 3 0 0 1 6 0v2"></path><path d="M9 13h6"></path>',
       online: '<path d="M3 12h18"></path><path d="M12 3a15 15 0 0 1 0 18"></path><path d="M12 3a15 15 0 0 0 0 18"></path><circle cx="12" cy="12" r="9"></circle><path d="M7 16l2-5 3 3 5-7"></path>',
@@ -1170,7 +1182,9 @@
                   <div class="form-label" style="margin-bottom:4px;">Data da venda</div>
                   <input type="date" class="form-input" id="vendaDate" style="width:100%;padding:7px 10px;font-size:12px;">
               </div>
-              <input type="text" id="clientInput" placeholder=" Nome do cliente (deixa vazio = Anonimo)">
+              <input type="text" id="clientInput" list="sale-client-list" placeholder="Nome do cliente (vazio = Anonimo)" onfocus="renderClientDatalist()" onchange="prefillSaleClientNif()">
+              <datalist id="sale-client-list"></datalist>
+              <input type="text" id="clientNifInput" inputmode="numeric" maxlength="20" placeholder="NIF cliente" oninput="normalizeSaleClientNif()">
             </div>
             <div class="cart-body" id="cartBody">
               <div class="empty">Adiciona produtos ao carrinho</div>
@@ -2590,8 +2604,8 @@
     <div class="page" id="page-settings">
       <div class="section-title">Definicoes</div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:700px;">
-        <div class="card user-settings-card" id="settings-user-card" style="grid-column:1/-1;">
+      <div class="settings-layout">
+        <div class="card user-settings-card" id="settings-user-card">
   <div class="user-settings-head">
     <div class="user-settings-avatar" id="settings-user-avatar">U</div>
     <div>
@@ -2647,6 +2661,17 @@
     </div>
   </div>
 </div>
+        <div class="card store-settings-card" id="settings-stores-card" style="display:none;">
+          <div class="team-settings-head">
+            <div>
+              <div class="card-title">Boutiques</div>
+              <div class="team-settings-subtitle">Crie les boutiques de l'entreprise, choisissez celle utilisee maintenant et attribuez l'acces a l'equipe.</div>
+            </div>
+            <button type="button" class="team-refresh-btn" onclick="loadAzulStores()">Actualizar</button>
+          </div>
+          <div id="settings-stores-content" class="store-settings-content"><div class="empty">A carregar boutiques...</div></div>
+        </div>
+
         <div class="card team-settings-card" id="settings-team-card" style="grid-column:1/-1;">
   <div class="team-settings-head">
     <div>
@@ -2676,7 +2701,7 @@
           </button>
         </div>
 
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-identity-card">
           <div class="card-title"> Identidade no recibo</div>
           <div style="display:flex;flex-direction:column;gap:10px;">
             <div class="form-group">
@@ -2690,7 +2715,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card settings-currency-card">
           <div class="card-title"> Moeda</div>
           <select class="form-input" id="cfg-currency" style="width:100%;">
             <option value="Kz"> Kwanza (Kz)</option>
@@ -2702,7 +2727,7 @@
           </select>
         </div>
 
-        <div class="card">
+        <div class="card settings-theme-card">
           <div class="card-title"> Tema</div>
           <div style="display:flex;gap:8px;margin-bottom:12px;">
             <button class="mode-btn" id="cfg-theme-light" onclick="selectTheme('light',this)" style="flex:1;"> Claro</button>
@@ -2719,7 +2744,7 @@
           </div>
         </div>
 
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-full">
           <div class="card-title"> Modo de Stock</div>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <label style="display:flex;align-items:flex-start;gap:10px;padding:10px;border:2px solid var(--border);border-radius:8px;cursor:pointer;" id="cfg-stock-loja" onclick="setCfgStockMode('loja')">
@@ -2741,7 +2766,7 @@
           <input type="checkbox" id="toggleArmazem" style="display:none;" onchange="saveSettings()">
         </div>
 
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-full">
           <div class="card-title"> Personalizacao do Recibo</div>
           <div style="display:flex;flex-direction:column;gap:10px;">
             <div class="form-group">
@@ -2845,7 +2870,7 @@
           </div>
         </div>
 
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-security-card">
           <div class="card-title">Seguranca</div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
             <div>
@@ -2858,7 +2883,7 @@
           </button>
           <div id="editModeTimer" style="display:none;text-align:center;font-size:12px;color:var(--red);margin-top:8px;font-weight:600;"></div>
         </div>
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-import-card">
           <div class="card-title">Importacao dos dados</div>
           <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px;">
             Importa compras com um ficheiro CSV modelo. Os produtos entram no stock e os fornecedores sao criados automaticamente.
@@ -2867,7 +2892,7 @@
             Abrir importação
           </button>
         </div>
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-backup-card">
           <div class="card-title">Backup dos dados</div>
           <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px;">
             Baixa uma copia de seguranca em JSON com os dados que esta loja consegue ver. Usa antes de grandes alteracoes ou manutencao.
@@ -2877,13 +2902,13 @@
           </button>
           <div id="export-backup-status" style="font-size:12px;color:var(--muted);margin-top:8px;"></div>
         </div>
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-full">
           <button class="form-submit" onclick="saveAllSettings()" style="width:100%;">Guardar Configuracoes</button>
           <div style="margin-top:10px;text-align:center;">
             <button onclick="showSetup()" style="background:none;border:none;font-size:12px;color:var(--muted);cursor:pointer;font-family:'DM Sans',sans-serif;">Reiniciar configuracao</button>
           </div>
         </div>
-        <div class="card" style="grid-column:1/-1;">
+        <div class="card settings-full">
            <button class="form-submit" id="logoutBtn" class="btn-logout" style="width:100%;background: red;">Terminar sessão</button>
         </div>
 
@@ -3708,6 +3733,59 @@
         </section>
       </div>
     </div>
+    <!-- CAIXA -->
+    <div class="page" id="page-caixa">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+        <div>
+          <div class="section-title" style="margin:0;">Caixa</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;">Abra o seu turno, registe movimentos em dinheiro e feche depois de contar o dinheiro fisico.</div>
+        </div>
+        <button class="filter-btn" onclick="loadCashRegisterModule()">Atualizar caixa</button>
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <div class="card-title" style="margin-bottom:4px;">O meu turno de caixa</div>
+            <div style="font-size:12px;color:var(--muted);">Use o seu codigo pessoal para abrir o turno. Apenas voce pode fechar o seu proprio turno.</div>
+          </div>
+          <button class="filter-btn" onclick="loadCashRegisterPanel()">Atualizar turno</button>
+        </div>
+        <div id="cashRegisterPanel"><div class="empty">A carregar estado da caixa...</div></div>
+      </div>
+
+      <div class="card" id="cashRegisterSupervisorSection" style="margin-bottom:18px;display:none;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <div class="card-title" style="margin-bottom:4px;">Supervisao de caixas</div>
+            <div style="font-size:12px;color:var(--muted);">Acompanhe os caissiers, turnos abertos e desvios que precisam de verificacao.</div>
+          </div>
+        </div>
+        <div id="cashierSupervisionPanel"><div class="empty">A carregar supervisao...</div></div>
+      </div>
+
+      <div class="card" id="cashRegisterHistorySection" style="margin-top:18px;display:none;">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <div class="card-title" style="margin-bottom:4px;">Historico de caixa</div>
+            <div style="font-size:12px;color:var(--muted);">Compare o valor esperado com o valor contado e abra o relatorio de cada turno.</div>
+          </div>
+          <button class="filter-btn" onclick="loadCashRegisterHistory()">Aplicar filtros</button>
+        </div>
+        <div class="form-grid" style="max-width:none;margin-bottom:14px;">
+          <div class="form-group"><label class="form-label">De</label><input type="date" class="form-input" id="cashHistoryFrom"></div>
+          <div class="form-group"><label class="form-label">Ate</label><input type="date" class="form-input" id="cashHistoryTo"></div>
+          <div class="form-group"><label class="form-label">Estado</label><select class="form-input" id="cashHistoryStatus"><option value="">Todos os turnos</option><option value="open">Abertos</option><option value="closed">Fechados</option></select></div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr><th>Abertura</th><th>Caixa</th><th>Estado</th><th>Esperado</th><th>Contado</th><th>Desvio</th><th>Justificacao</th><th>Revisao</th><th></th></tr></thead>
+            <tbody id="cashRegisterHistoryBody"><tr><td colspan="9" class="empty">A carregar...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- TRESORERIE -->
     <div class="page" id="page-tresorerie">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
@@ -3808,6 +3886,7 @@
           </table>
         </div>
       </div>
+
     </div>
 
     <!-- COMPTABILITE -->
@@ -3838,6 +3917,181 @@
           </table>
         </div>
       </div>
+    </div>
+    <!-- FISCALIDADE -->
+    <div class="page" id="page-fiscalidade">
+      <section class="fiscal-hero">
+        <div>
+          <div class="eyebrow">Angola</div>
+          <h2>Fiscalidade</h2>
+          <p>Prepare IVA e controlo fiscal a partir das vendas, compras e despesas da empresa.</p>
+        </div>
+        <div class="fiscal-hero-actions">
+          <button class="filter-btn" type="button" onclick="loadFiscalidade()">Atualizar</button>
+          <span class="fiscal-status-pill" id="fiscal-health">A verificar</span>
+        </div>
+      </section>
+
+      <div class="fiscal-notice">Azul calcula uma estimativa com base nos movimentos registados. Confirme a declaracao, as facturas dedutiveis e os prazos no Portal do Contribuinte ou com o seu contabilista.</div>
+
+      <div class="fiscal-period-bar">
+        <div class="filter-group">
+          <label class="form-label" for="fiscal-month">Mes de referencia</label>
+          <input class="filter-input" id="fiscal-month" type="month">
+        </div>
+        <button class="filter-btn" type="button" onclick="loadFiscalidade()">Calcular periodo</button>
+      </div>
+
+      <div class="fiscal-kpi-grid">
+        <article class="fiscal-kpi"><span>Vendas do periodo</span><strong id="fiscal-sales">0 Kz</strong><small>Base usada para a estimativa</small></article>
+        <article class="fiscal-kpi"><span>IVA liquidado</span><strong id="fiscal-vat-output">0 Kz</strong><small>IVA estimado nas vendas</small></article>
+        <article class="fiscal-kpi"><span>IVA potencial a deduzir</span><strong id="fiscal-vat-input">0 Kz</strong><small>Compras e despesas com documento</small></article>
+        <article class="fiscal-kpi fiscal-kpi-primary"><span>Saldo estimado de IVA</span><strong id="fiscal-vat-balance">0 Kz</strong><small id="fiscal-vat-label">A calcular</small></article>
+      </div>
+
+      <div class="fiscal-grid">
+        <section class="card fiscal-profile-card">
+          <div class="card-title">Perfil fiscal da empresa</div>
+          <p class="fiscal-card-copy">Preencha uma vez. Estes dados ajudam a controlar a conformidade dos documentos.</p>
+          <div class="fiscal-form-grid">
+            <div class="form-group"><label class="form-label" for="fiscal-legal-name">Razao social</label><input class="form-input" id="fiscal-legal-name" placeholder="Nome legal da empresa"></div>
+            <div class="form-group"><label class="form-label" for="fiscal-nif">NIF</label><input class="form-input" id="fiscal-nif" inputmode="numeric" placeholder="Numero de identificacao fiscal"></div>
+            <div class="form-group"><label class="form-label" for="fiscal-regime">Regime fiscal</label><select class="form-input" id="fiscal-regime"><option value="geral">Regime geral</option><option value="simplificado">Regime simplificado</option><option value="outro">Outro / confirmar</option></select></div>
+            <div class="form-group"><label class="form-label" for="fiscal-vat-rate">Taxa IVA configurada (%)</label><input class="form-input" id="fiscal-vat-rate" type="number" min="0" max="100" step="0.01" value="14"></div>
+            <div class="form-group"><label class="form-label" for="fiscal-due-day">Dia lembrete mensal</label><input class="form-input" id="fiscal-due-day" type="number" min="1" max="31" placeholder="Ex.: 20"></div>
+            <label class="fiscal-checkbox"><input id="fiscal-price-includes-vat" type="checkbox" checked> Os precos registados ja incluem IVA</label>
+            <div class="form-group fiscal-form-wide"><label class="form-label" for="fiscal-address">Morada fiscal</label><input class="form-input" id="fiscal-address" placeholder="Morada usada nos documentos"></div>
+          </div>
+          <button type="button" class="form-submit fiscal-save-button" onclick="saveFiscalProfile()">Guardar perfil fiscal</button>
+        </section>
+
+        <section class="card fiscal-checklist-card">
+          <div class="card-title">Saude fiscal</div>
+          <p class="fiscal-card-copy">Os proximos passos mais importantes deste periodo.</p>
+          <div id="fiscal-checklist" class="fiscal-checklist"><div class="empty">A carregar...</div></div>
+          <div class="fiscal-period-actions">
+            <button type="button" class="filter-btn" onclick="saveFiscalPeriod('prepared')">Guardar preparacao</button>
+            <button type="button" class="filter-btn fiscal-declared-btn" onclick="saveFiscalPeriod('declared')">Marcar como declarada</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="card fiscal-history-card">
+        <div class="card-title">Periodos fiscais preparados</div>
+        <div class="fiscal-history" id="fiscal-history"><div class="empty">Ainda sem periodos preparados.</div></div>
+      </section>
+
+      <section class="card fiscal-history-card">
+        <div class="fiscal-document-head">
+          <div>
+            <div class="card-title">Documentos fiscais</div>
+            <p class="fiscal-card-copy">Emita uma factura por cada venda e use nota de credito para corrigir um documento ja emitido.</p>
+          </div>
+          <button class="filter-btn" type="button" onclick="loadFiscalDocuments()">Atualizar documentos</button>
+        </div>
+        <div class="fiscal-document-columns">
+          <div>
+            <h3>Vendas a facturar</h3>
+            <div class="fiscal-history" id="fiscal-pending-sales"><div class="empty">A carregar...</div></div>
+          </div>
+          <div>
+            <h3>Ultimos documentos emitidos</h3>
+            <div class="fiscal-history" id="fiscal-documents"><div class="empty">A carregar...</div></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <!-- DOCUMENTOS FISCAIS -->
+    <div class="page" id="page-fiscal_documents">
+      <section class="fiscal-hero">
+        <div>
+          <div class="eyebrow">Fiscal</div>
+          <h2>Documentos fiscais</h2>
+          <p>Consulte, imprima e corrija documentos sem alterar o historico da empresa.</p>
+        </div>
+        <div class="fiscal-hero-actions">
+          <button class="filter-btn" type="button" onclick="loadFiscalDocumentRegister()">Atualizar</button>
+          <span class="fiscal-status-pill" id="fiscal-document-count">A carregar</span>
+        </div>
+      </section>
+
+      <section class="card fiscal-document-filter-card">
+        <div class="fiscal-document-filters">
+          <div class="form-group"><label class="form-label" for="fiscal-document-search">Pesquisar</label><input class="form-input" id="fiscal-document-search" placeholder="Numero, cliente ou NIF" oninput="filterFiscalDocuments()"></div>
+          <div class="form-group"><label class="form-label" for="fiscal-document-type">Tipo</label><select class="form-input" id="fiscal-document-type" onchange="filterFiscalDocuments()"><option value="">Todos</option><option value="invoice">Factura</option><option value="invoice_receipt">Factura recibo</option><option value="receipt">Recibo</option><option value="proforma">Proforma</option><option value="credit_note">Nota de credito</option><option value="debit_note">Nota de debito</option></select></div>
+          <div class="form-group"><label class="form-label" for="fiscal-document-from">De</label><input class="form-input" id="fiscal-document-from" type="date" onchange="filterFiscalDocuments()"></div>
+          <div class="form-group"><label class="form-label" for="fiscal-document-to">Ate</label><input class="form-input" id="fiscal-document-to" type="date" onchange="filterFiscalDocuments()"></div>
+        </div>
+      </section>
+
+      <section class="card fiscal-proforma-card">
+        <div class="card-title">Nova proforma</div>
+        <p class="fiscal-card-copy">Orcamento comercial. Nao altera stock, caixa ou impostos e sera identificado como documento nao fiscal.</p>
+        <div class="fiscal-proforma-grid">
+          <div class="form-group"><label class="form-label" for="proforma-client-name">Cliente</label><input class="form-input" id="proforma-client-name" placeholder="Nome do cliente"></div>
+          <div class="form-group"><label class="form-label" for="proforma-client-nif">NIF do cliente</label><input class="form-input" id="proforma-client-nif" placeholder="Opcional"></div>
+          <div class="form-group"><label class="form-label" for="proforma-description">Produto ou servico</label><input class="form-input" id="proforma-description" placeholder="Ex.: Instalacao electrica"></div>
+          <div class="form-group"><label class="form-label" for="proforma-quantity">Quantidade</label><input class="form-input" id="proforma-quantity" type="number" min="0.01" step="0.01" value="1"></div>
+          <div class="form-group"><label class="form-label" for="proforma-unit">Unidade</label><input class="form-input" id="proforma-unit" value="un"></div>
+          <div class="form-group"><label class="form-label" for="proforma-price">Preco unitario</label><input class="form-input" id="proforma-price" type="number" min="0" step="0.01" placeholder="0"></div>
+          <div class="form-group fiscal-form-wide"><label class="form-label" for="proforma-note">Observacao</label><input class="form-input" id="proforma-note" placeholder="Prazo ou condicao comercial (opcional)"></div>
+        </div>
+        <button class="form-submit fiscal-save-button" type="button" onclick="createFiscalProforma()">Criar proforma</button>
+      </section>
+
+      <div class="fiscal-register-layout">
+        <section class="card fiscal-register-card">
+          <div class="card-title">Registo de documentos</div>
+          <div id="fiscal-document-register" class="fiscal-document-register"><div class="empty">A carregar documentos...</div></div>
+        </section>
+        <aside class="card fiscal-document-detail-card" id="fiscal-document-detail">
+          <div class="empty">Seleciona um documento para ver os detalhes.</div>
+        </aside>
+      </div>
+    </div>
+    <!-- SAF-T -->
+    <div class="page" id="page-saft">
+      <section class="fiscal-hero">
+        <div>
+          <div class="eyebrow">Conformidade</div>
+          <h2>Preparação SAF-T</h2>
+          <p>Confirme os dados antes da futura validação XML oficial pela AGT.</p>
+        </div>
+        <div class="fiscal-hero-actions">
+          <button class="filter-btn" type="button" onclick="loadSaftPage()">Atualizar</button>
+          <span class="fiscal-status-pill" id="saft-status">A preparar</span>
+        </div>
+      </section>
+
+      <section class="fiscal-notice">
+        <strong>Estado atual:</strong> este controlo identifica dados em falta e guarda uma preparação por período. A criação do XML SAF-T e a assinatura certificada só serão ativadas após a configuração oficial da AGT.
+      </section>
+
+      <section class="card saft-preflight-card">
+        <div class="card-title">Controlar período de faturação</div>
+        <p class="fiscal-card-copy">Escolha o intervalo. O Azul verifica NIF, razão social, códigos, unidades e a cadeia de integridade dos documentos fiscais.</p>
+        <div class="saft-preflight-grid">
+          <div class="form-group"><label class="form-label" for="saft-from">De</label><input class="form-input" type="date" id="saft-from"></div>
+          <div class="form-group"><label class="form-label" for="saft-to">Até</label><input class="form-input" type="date" id="saft-to"></div>
+          <div class="saft-preflight-action"><button class="form-submit" type="button" id="saft-preflight-button" onclick="prepareSaftBillingExport()">Preparar controlo SAF-T</button></div>
+        </div>
+        <div class="saft-download-grid">
+          <div class="form-group"><label class="form-label" for="saft-export-type">Ficheiro técnico</label><select class="form-input" id="saft-export-type"><option value="billing">SAF-T de faturação</option><option value="inventory">SAF-T de inventário</option></select></div>
+          <div class="saft-preflight-action"><button class="filter-btn" type="button" id="saft-download-button" onclick="downloadSaftXml()">Baixar XML técnico</button></div>
+        </div>
+        <p class="saft-export-note">O ficheiro fica identificado como técnico até à validação oficial do XSD, número de validação e submissão AGT.</p>
+      </section>
+
+      <section class="saft-results-grid">
+        <article class="card saft-result-card">
+          <div class="card-title">Resultado do controlo</div>
+          <div id="saft-preflight-result" class="saft-preflight-result"><div class="empty">Escolha um período para verificar a preparação.</div></div>
+        </article>
+        <aside class="card saft-result-card">
+          <div class="card-title">Histórico de preparações</div>
+          <div id="saft-export-history" class="saft-export-history"><div class="empty">A carregar histórico...</div></div>
+        </aside>
+      </section>
     </div>
     <!-- FORNECEDORES -->
     <!-- CORRECTIONS -->
@@ -4074,6 +4328,7 @@
     <div class="r-meta" id="r-num-line">N Recibo: <b id="r-num"></b></div>
     <div class="r-meta" id="r-date-line">Data: <b id="r-date"></b></div>
     <div class="r-meta" id="r-client-line">Cliente: <b id="r-client"></b></div>
+    <div class="r-meta" id="r-client-nif-line" style="display:none;">NIF cliente: <b id="r-client-nif"></b></div>
     <div class="r-meta" id="r-pay-line">Pagamento: <b id="r-pay"></b></div>
     <hr class="r-divider">
     <table class="r-table">

@@ -43,6 +43,178 @@ function clearAzulSession() {
   localStorage.removeItem("azul_user_status");
   localStorage.removeItem("azul_license_key");
   localStorage.removeItem("azul_plan");
+  localStorage.removeItem("azul_store_id");
+  localStorage.removeItem("azul_store_name");
+}
+
+var azulStores = [];
+var azulStoreTeam = [];
+
+function isAzulStoreSchemaMissing(error) {
+  var message = String((error && error.message) || error || "").toLowerCase();
+  return message.indexOf("stores") >= 0 && (
+    message.indexOf("schema cache") >= 0 ||
+    message.indexOf("does not exist") >= 0 ||
+    message.indexOf("could not find") >= 0
+  );
+}
+
+function getActiveAzulStoreId() {
+  return localStorage.getItem("azul_store_id") || "";
+}
+
+function getActiveAzulStoreName() {
+  return localStorage.getItem("azul_store_name") || "";
+}
+
+function getAzulStoreCodeFromName(name) {
+  var code = String(name || "").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 16);
+  return code || "BOUTIQUE";
+}
+
+function renderAzulStoreSwitcher() {
+  var wrap = document.getElementById("storeSwitcher");
+  var select = document.getElementById("activeStoreSelect");
+  if (!wrap || !select) return;
+  if (!azulStores.length) {
+    wrap.hidden = true;
+    return;
+  }
+
+  var activeId = getActiveAzulStoreId();
+  select.innerHTML = azulStores.map(function(store) {
+    return '<option value="' + escapeDespesaHtml(store.id) + '"' + (String(store.id) === String(activeId) ? " selected" : "") + '>' +
+      escapeDespesaHtml(store.name || "Boutique") + '</option>';
+  }).join("");
+  wrap.hidden = false;
+}
+
+function renderAzulStoreManagement() {
+  var card = document.getElementById("settings-stores-card");
+  var box = document.getElementById("settings-stores-content");
+  if (!card || !box) return;
+  if (!azulStores.length || !canManageTeamRoles()) {
+    card.style.display = "none";
+    return;
+  }
+
+  card.style.display = "";
+  var users = (azulStoreTeam || []).filter(function(user) {
+    return String(user.status || "active").toLowerCase() === "active" && user.email;
+  });
+  var userOptions = users.map(function(user) {
+    return '<option value="' + escapeDespesaHtml(user.email) + '">' + escapeDespesaHtml((user.name || user.email) + " - " + user.email) + '</option>';
+  }).join("");
+
+  var createForm = '<div class="store-card">' +
+    '<div class="card-title" style="margin-bottom:10px;">Nova boutique</div>' +
+    '<div class="store-create-grid">' +
+      '<label class="form-group"><span class="form-label">Nome</span><input id="store-create-name" class="form-input" maxlength="120" placeholder="Ex: Boutique Talatona"></label>' +
+      '<label class="form-group"><span class="form-label">Codigo</span><input id="store-create-code" class="form-input" maxlength="16" placeholder="TALATONA"></label>' +
+      '<label class="form-group"><span class="form-label">Endereco</span><input id="store-create-address" class="form-input" maxlength="240" placeholder="Rua ou bairro"></label>' +
+      '<button type="button" class="filter-btn" onclick="createAzulStore()">Criar boutique</button>' +
+    '</div></div>';
+
+  var stores = azulStores.map(function(store) {
+    var isActive = String(store.id) === String(getActiveAzulStoreId());
+    var encodedId = encodeURIComponent(store.id);
+    return '<div class="store-card">' +
+      '<div class="store-card-head"><div><strong>' + escapeDespesaHtml(store.name || "Boutique") + '</strong><small>' + escapeDespesaHtml(store.code || "") + (store.address ? " · " + escapeDespesaHtml(store.address) : "") + '</small></div>' +
+      (store.is_primary ? '<span class="store-primary-badge">Principal</span>' : (isActive ? '<span class="store-primary-badge">Em utilizacao</span>' : '')) + '</div>' +
+      '<div class="store-access-grid">' +
+        '<label class="form-group"><span class="form-label">Membro da equipa</span><select id="store-member-' + escapeDespesaHtml(store.id) + '" class="form-input"><option value="">Escolher utilizador</option>' + userOptions + '</select></label>' +
+        '<button type="button" class="filter-btn" onclick="setAzulStoreMemberAccess(\'' + escapeDespesaHtml(encodedId) + '\',true)">Dar acesso</button>' +
+        '<button type="button" class="filter-btn ghost" onclick="setAzulStoreMemberAccess(\'' + escapeDespesaHtml(encodedId) + '\',false)">Retirar acesso</button>' +
+      '</div></div>';
+  }).join("");
+  box.innerHTML = createForm + stores;
+}
+
+async function loadAzulStores() {
+  var organizationId = getAzulOrganizationId();
+  if (!organizationId) return [];
+  try {
+    var result = await supabaseClient
+      .from("stores")
+      .select("id,name,code,address,phone,active,is_primary")
+      .eq("organization_id", organizationId)
+      .eq("active", true)
+      .order("is_primary", { ascending: false })
+      .order("name", { ascending: true });
+    if (result.error) throw result.error;
+
+    azulStores = result.data || [];
+    var activeId = getActiveAzulStoreId();
+    var active = azulStores.find(function(store) { return String(store.id) === String(activeId); }) || azulStores.find(function(store) { return store.is_primary; }) || azulStores[0];
+    if (active) {
+      localStorage.setItem("azul_store_id", active.id);
+      localStorage.setItem("azul_store_name", active.name || "Boutique");
+    }
+
+    if (canManageTeamRoles()) {
+      var team = await supabaseClient.rpc("get_organization_team", { p_organization_id: organizationId });
+      if (!team.error) azulStoreTeam = team.data || [];
+    }
+    renderAzulStoreSwitcher();
+    renderAzulStoreManagement();
+    return azulStores;
+  } catch (error) {
+    if (!isAzulStoreSchemaMissing(error)) console.warn("Boutiques indisponiveis:", error);
+    azulStores = [];
+    renderAzulStoreSwitcher();
+    renderAzulStoreManagement();
+    return [];
+  }
+}
+
+async function changeActiveAzulStore(storeId) {
+  var store = azulStores.find(function(row) { return String(row.id) === String(storeId); });
+  if (!store || String(store.id) === String(getActiveAzulStoreId())) return;
+  localStorage.setItem("azul_store_id", store.id);
+  localStorage.setItem("azul_store_name", store.name || "Boutique");
+  cart = [];
+  revCart = [];
+  products = [];
+  renderAzulStoreSwitcher();
+  toast("Boutique activa: " + (store.name || "Boutique") + ".", "success");
+  await Promise.all([
+    safeRun("Dashboard", loadDashboard),
+    safeRun("Produtos", function() { return loadProducts(true); })
+  ]);
+  if (document.getElementById("page-caixa") && document.getElementById("page-caixa").classList.contains("active")) {
+    safeRun("Caixa", loadCashRegisterModule);
+  }
+}
+
+async function createAzulStore() {
+  var name = String((document.getElementById("store-create-name") || {}).value || "").trim();
+  var code = String((document.getElementById("store-create-code") || {}).value || "").trim() || getAzulStoreCodeFromName(name);
+  var address = String((document.getElementById("store-create-address") || {}).value || "").trim();
+  if (name.length < 2) { toast("Indique o nome da boutique.", "error"); return; }
+  try {
+    var result = await supabaseClient.rpc("create_store", {
+      p_organization_id: getAzulOrganizationId(), p_name: name, p_code: code, p_address: address, p_phone: ""
+    });
+    if (result.error) throw result.error;
+    toast("Boutique criada. Agora pode dar acesso a equipa.", "success");
+    await loadAzulStores();
+  } catch (error) {
+    toast("Erro ao criar boutique: " + ((error && error.message) || error), "error");
+  }
+}
+
+async function setAzulStoreMemberAccess(encodedStoreId, active) {
+  var storeId = decodeURIComponent(encodedStoreId || "");
+  var select = document.getElementById("store-member-" + storeId);
+  var email = String((select || {}).value || "").trim();
+  if (!email) { toast("Escolha um utilizador da equipa.", "error"); return; }
+  try {
+    var result = await supabaseClient.rpc("set_store_member_access", { p_store_id: storeId, p_email: email, p_active: !!active });
+    if (result.error) throw result.error;
+    toast(active ? "Acesso a boutique concedido." : "Acesso a boutique retirado.", "success");
+  } catch (error) {
+    toast("Erro no acesso da boutique: " + ((error && error.message) || error), "error");
+  }
 }
 
 var azulAuditCache = null;
@@ -940,7 +1112,7 @@ async function loadAzulNotifications(silent) {
 
     var result = await supabaseClient
       .from("notifications")
-      .select("*")
+      .select("id,organization_id,actor_user_id,target_roles,read_by,title,message,created_at,source_type")
       .eq("organization_id", organizationId)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -1018,10 +1190,11 @@ function startAzulNotifications() {
 
   if (azulNotificationsTimer) clearInterval(azulNotificationsTimer);
   azulNotificationsTimer = setInterval(function() {
+    if (document.visibilityState !== "visible") return;
     loadAzulNotifications(true);
     checkOnlineOrderReminders(true);
     checkLogisticsReminders(true);
-  }, 120000);
+  }, 600000);
 }
 
 document.addEventListener("click", function(event) {
@@ -1165,9 +1338,23 @@ var AZUL_CONTEXT_HELP = {
     ],
     tip: "Consulte fornecedores a pagar no dashboard antes de fazer novos pagamentos."
   },
+  caixa: {
+    title: "Caixa",
+    subtitle: "Modulo dedicado ao turno de cada caissier, desde a abertura ate ao fecho com contagem real.",
+    main: [
+      "Abra o turno com o seu codigo pessoal e indique o fundo inicial.",
+      "Registe qualquer entrada ou saida de dinheiro durante o turno.",
+      "No fecho, conte bilhetes e moedas e indique o valor fisico encontrado."
+    ],
+    care: [
+      "Cada caissier fecha apenas o seu proprio turno.",
+      "Quando houver diferenca, explique o motivo antes de fechar."
+    ],
+    tip: "O responsavel acompanha turnos, desvios e historico neste mesmo modulo."
+  },
   tresorerie: {
     title: "Tesouraria",
-    subtitle: "Modulo para acompanhar entradas, saidas, saldo e movimentos de caixa.",
+    subtitle: "Modulo para acompanhar entradas, saidas, saldo e movimentos financeiros globais.",
     main: [
       "Entradas podem vir de vendas, pagamentos de clientes e movimentos manuais.",
       "Saidas podem vir de despesas, fornecedores e movimentos manuais.",
@@ -1192,6 +1379,48 @@ var AZUL_CONTEXT_HELP = {
       "Correcoes criam movimentos de anulacao em vez de apagar historico."
     ],
     tip: "Antes de fechar o mes, confira vendas, despesas, compras e dividas."
+  },
+  fiscalidade: {
+    title: "Fiscalidade",
+    subtitle: "Modulo de preparacao fiscal para a empresa em Angola.",
+    main: [
+      "Preencha primeiro a razao social, NIF, regime e taxa de IVA.",
+      "Escolha o mes para ver a estimativa baseada em vendas, compras e despesas.",
+      "Guarde a preparacao quando os documentos do periodo estiverem conferidos."
+    ],
+    care: [
+      "Azul nao envia declaracoes automaticamente a AGT.",
+      "Confirme sempre facturas dedutiveis, taxas e prazos com o contabilista ou Portal do Contribuinte."
+    ],
+    tip: "Feche cada mes fiscal antes de iniciar a declaracao para evitar esquecer documentos."
+  },
+  saft: {
+    title: "Preparacao SAF-T",
+    subtitle: "Controle os dados de faturacao antes da futura exportacao SAF-T para a AGT.",
+    main: [
+      "Escolha o periodo e execute o controlo de preparacao.",
+      "O Azul verifica NIF, razao social, codigos, unidades e cadeia de integridade.",
+      "Consulte o historico antes de entregar o ficheiro validado oficialmente."
+    ],
+    care: [
+      "Este controlo nao substitui a validacao XML oficial nem a submissao no Portal do Contribuinte.",
+      "Nao entregue um ficheiro SAF-T sem confirmar o XSD, a assinatura e as regras em vigor com a AGT ou contabilista."
+    ],
+    tip: "Corrija os avisos de dados mestre antes de fechar o periodo de faturacao."
+  },
+  fiscal_documents: {
+    title: "Documentos fiscais",
+    subtitle: "Modulo para consultar, imprimir e corrigir documentos fiscais sem apagar o historico.",
+    main: [
+      "Pesquisa pelo numero, cliente, NIF ou periodo.",
+      "Seleciona um documento para consultar os valores que ficaram registados na emissao.",
+      "Usa nota de credito para corrigir uma factura ja emitida."
+    ],
+    care: [
+      "Uma factura emitida nao pode ser editada nem apagada.",
+      "Confirma o perfil fiscal antes de emitir o primeiro documento."
+    ],
+    tip: "Antes de enviar um documento ao cliente, confira o numero, o NIF e o total no painel de detalhes."
   },
   corrections: {
     title: "Correcoes",
@@ -1605,11 +1834,24 @@ var AZUL_ONBOARDING_STEPS = [
     ]
   },
   {
+    title: "Abrir e fechar o caixa",
+    icon: "caixa",
+    page: "caixa",
+    target: "#page-caixa",
+    intro: "No modulo Caixa cada caissier abre o seu turno, regista movimentos em dinheiro e fecha depois de contar o dinheiro fisico.",
+    bullets: [
+      "Indique o fundo inicial e o seu codigo pessoal para abrir o turno.",
+      "Registe entradas e saidas com um motivo claro.",
+      "No fecho, conte o dinheiro real; uma diferenca exige justificacao.",
+      "O responsavel encontra a supervisao e o historico neste mesmo modulo."
+    ]
+  },
+  {
     title: "Controlar a tesouraria",
     icon: "tresorerie",
     page: "tresorerie",
     target: "#page-tresorerie",
-    intro: "A Tesouraria mostra entradas, saidas, saldo e movimentos de caixa da loja.",
+    intro: "A Tesouraria mostra entradas, saidas, saldo e movimentos financeiros globais da loja.",
     bullets: [
       "Entradas podem vir de vendas e pagamentos recebidos.",
       "Saidas podem vir de despesas, compras e pagamentos a fornecedores.",
@@ -1974,8 +2216,12 @@ var AZUL_PERMISSION_CATALOG = {
   "page:clientes": { label: "Clientes", group: "Paginas" },
   "page:depenses": { label: "Despesas", group: "Paginas" },
   "page:forn": { label: "Fornecedores", group: "Paginas" },
+  "page:caixa": { label: "Caixa", group: "Paginas" },
   "page:tresorerie": { label: "Tesouraria", group: "Paginas" },
   "page:comptabilite": { label: "Contabilidade", group: "Paginas" },
+  "page:fiscalidade": { label: "Fiscalidade", group: "Paginas" },
+  "page:fiscal_documents": { label: "Documentos fiscais", group: "Paginas" },
+  "page:saft": { label: "Preparacao SAF-T", group: "Paginas" },
   "page:corrections": { label: "Correcoes", group: "Paginas" },
   "page:revendeurs": { label: "Revendedores", group: "Paginas" },
   "page:online": { label: "Venda Online", group: "Paginas" },
@@ -2003,7 +2249,10 @@ var AZUL_PERMISSION_CATALOG = {
   "import_order:update": { label: "Atualizar importacoes", group: "Importacoes" },
   "import_order:receive": { label: "Validar mercadoria", group: "Importacoes" },
   "cash:view": { label: "Ver tesouraria", group: "Financeiro" },
+  "cash:manage": { label: "Abrir e fechar caixa", group: "Financeiro" },
   "accounting:view": { label: "Ver contabilidade", group: "Financeiro" },
+  "fiscal:view": { label: "Ver fiscalidade", group: "Financeiro" },
+  "fiscal:manage": { label: "Gerir perfil fiscal", group: "Financeiro" },
   "correction:create": { label: "Fazer correcoes", group: "Correcoes" },
   "import:create": { label: "Importar dados", group: "Importacao" },
   "hr:create": { label: "Gerir RH", group: "Recursos Humanos" },
@@ -2023,7 +2272,7 @@ var AZUL_ROLE_PERMISSIONS = {
   },
   cashier: {
     name: "Caixa",
-    permissions: ["page:dashboard", "page:venda", "page:clientes", "page:logistica", "sale:create", "sale:view", "client:view", "client_payment:create", "logistics:create", "logistics:view", "logistics:update"]
+    permissions: ["page:dashboard", "page:venda", "page:clientes", "page:caixa", "page:logistica", "sale:create", "sale:view", "client:view", "client_payment:create", "cash:view", "cash:manage", "logistics:create", "logistics:view", "logistics:update"]
   },
   stock: {
     name: "Stock",
@@ -2031,11 +2280,11 @@ var AZUL_ROLE_PERMISSIONS = {
   },
   accountant: {
     name: "Contabilista",
-    permissions: ["page:dashboard", "page:depenses", "page:tresorerie", "page:comptabilite", "page:corrections", "page:rh", "page:logistica", "page:importacoes", "expense:create", "expense:view", "client_payment:create", "supplier_payment:create", "correction:create", "cash:view", "accounting:view", "hr:create", "hr:view", "logistics:view", "import_order:view"]
+    permissions: ["page:dashboard", "page:depenses", "page:tresorerie", "page:comptabilite", "page:fiscalidade", "page:fiscal_documents", "page:saft", "page:corrections", "page:rh", "page:logistica", "page:importacoes", "expense:create", "expense:view", "client_payment:create", "supplier_payment:create", "correction:create", "cash:view", "accounting:view", "fiscal:view", "fiscal:manage", "hr:create", "hr:view", "logistics:view", "import_order:view"]
   },
   readonly: {
     name: "Leitura",
-    permissions: ["page:dashboard", "page:transfert", "page:clientes", "page:tresorerie", "page:comptabilite", "page:rh", "page:logistica", "page:importacoes", "sale:view", "purchase:view", "expense:view", "cash:view", "accounting:view", "hr:view", "logistics:view", "import_order:view"]
+    permissions: ["page:dashboard", "page:transfert", "page:clientes", "page:tresorerie", "page:comptabilite", "page:fiscalidade", "page:fiscal_documents", "page:saft", "page:rh", "page:logistica", "page:importacoes", "sale:view", "purchase:view", "expense:view", "cash:view", "accounting:view", "fiscal:view", "hr:view", "logistics:view", "import_order:view"]
   },
   member: {
     name: "Utilizador",
@@ -2044,6 +2293,8 @@ var AZUL_ROLE_PERMISSIONS = {
 };
 
 var azulRoleCatalogCache = null;
+var azulCustomRoleEditorCode = "";
+var azulCashierSupervisionRows = [];
 
 function getAzulCurrentRole() {
   return String(localStorage.getItem("azul_user_role") || "member").toLowerCase();
@@ -2144,8 +2395,12 @@ var AZUL_MENU_MODULES = {
   depenses: { group: "Essenciais", priority: 1, keywords: "despesa gasto saida dinheiro custo" },
   rh: { group: "Pessoas", priority: 3, keywords: "rh recursos humanos funcionario salario presenca" },
   forn: { group: "Pessoas", priority: 2, keywords: "fornecedor fornecedor pagamento divida compra" },
-  tresorerie: { group: "Dinheiro", priority: 2, keywords: "tesouraria caixa dinheiro entrada saida saldo" },
+  caixa: { group: "Dinheiro", priority: 1, keywords: "caixa turno abertura fecho dinheiro contado caissier" },
+  tresorerie: { group: "Dinheiro", priority: 2, keywords: "tesouraria dinheiro entrada saida saldo movimento financeiro" },
   comptabilite: { group: "Relatorios", priority: 3, keywords: "contabilidade fiscal balanco resultado diario" },
+  fiscalidade: { group: "Dinheiro", priority: 2, keywords: "fiscal iva nif agt imposto declaracao factura" },
+  fiscal_documents: { group: "Dinheiro", priority: 2, keywords: "documento fiscal factura nota credito imprimir nif agt" },
+  saft: { group: "Dinheiro", priority: 2, keywords: "saft agt xml faturacao exportacao conformidade imposto" },
   corrections: { group: "Gestao avancada", priority: 3, keywords: "corrigir correcao anular erro venda compra pagamento" },
   revendeurs: { group: "Vendas", priority: 3, keywords: "revendedor consignacao retorno pagamento" },
   online: { group: "Vendas", priority: 2, keywords: "venda online whatsapp loja catalogo pedido" },
@@ -2326,8 +2581,12 @@ var AZUL_ICON_PATHS = {
   depenses: '<path d="M12 1v22"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"></path>',
   rh: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
   forn: '<path d="M3 21h18"></path><path d="M5 21V7l8-4v18"></path><path d="M19 21V11l-6-4"></path><path d="M9 9h1"></path><path d="M9 13h1"></path><path d="M9 17h1"></path>',
+  caixa: '<rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M16 12h4"></path><circle cx="8" cy="12" r="2"></circle>',
   tresorerie: '<rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M16 12h4"></path><circle cx="8" cy="12" r="2"></circle>',
   comptabilite: '<path d="M4 19.5V4a2 2 0 0 1 2-2h12v20H6a2 2 0 0 1-2-2.5z"></path><path d="M8 7h6"></path><path d="M8 11h8"></path><path d="M8 15h5"></path>',
+  fiscalidade: '<path d="M12 2v20"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"></path><path d="M19 3l2 2-2 2"></path>',
+  fiscal_documents: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M8 13h8"></path><path d="M8 17h6"></path>',
+  saft: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6"></path><path d="M8 13h8"></path><path d="M8 17h8"></path><path d="M8 9h2"></path>',
   corrections: '<path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path>',
   revendeurs: '<path d="M3 7h18"></path><path d="M5 7l1 14h12l1-14"></path><path d="M9 7V5a3 3 0 0 1 6 0v2"></path><path d="M9 13h6"></path>',
   online: '<path d="M3 12h18"></path><path d="M12 3a15 15 0 0 1 0 18"></path><path d="M12 3a15 15 0 0 0 0 18"></path><circle cx="12" cy="12" r="9"></circle><path d="M7 16l2-5 3 3 5-7"></path>',
@@ -2357,8 +2616,12 @@ var AZUL_PAGE_ICON_MAP = {
   depenses: "depenses",
   rh: "rh",
   forn: "forn",
+  caixa: "caixa",
   tresorerie: "tresorerie",
   comptabilite: "comptabilite",
+  fiscalidade: "fiscalidade",
+  fiscal_documents: "fiscal_documents",
+  saft: "saft",
   corrections: "corrections",
   revendeurs: "revendeurs",
   online: "online",
@@ -2964,6 +3227,7 @@ function createCompraLineDefault() {
 async function getProductsFromSupabase() {
   var organizationId = getAzulOrganizationId();
   if (!organizationId) return [];
+  var storeId = getActiveAzulStoreId();
 
   var selectColumns = "id,name,category,supplier,purchase_price,sale_price,stock_warehouse,stock_shop,min_stock,created_at,code,variation,variations,photo,hidden_from_pos,unit";
   var result = await supabaseClient
@@ -2984,7 +3248,26 @@ async function getProductsFromSupabase() {
     if (result.error) throw result.error;
   }
 
-  return (result.data || []).map(mapSupabaseProduct);
+  var rows = result.data || [];
+  if (storeId && rows.length) {
+    var stockResult = await supabaseClient
+      .from("store_product_stocks")
+      .select("product_id,quantity")
+      .eq("store_id", storeId)
+      .in("product_id", rows.map(function(row) { return row.id; }));
+    if (stockResult.error && !isAzulStoreSchemaMissing(stockResult.error)) throw stockResult.error;
+    if (!stockResult.error) {
+      var stockByProduct = {};
+      (stockResult.data || []).forEach(function(stock) { stockByProduct[stock.product_id] = Number(stock.quantity) || 0; });
+      rows = rows.map(function(row) {
+        var scoped = Object.assign({}, row);
+        scoped.stock_shop = stockByProduct[row.id] || 0;
+        return scoped;
+      });
+    }
+  }
+
+  return rows.map(mapSupabaseProduct);
 }
 
 function isServicesTableMissing(error) {
@@ -3107,6 +3390,7 @@ async function recordStockTransfers(rows) {
 
 async function transferProductToShop(productName, quantity) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
   productName = String(productName || "").trim();
   quantity = Number(quantity) || 0;
 
@@ -3126,20 +3410,26 @@ async function transferProductToShop(productName, quantity) {
   var product = productResult.data;
   var warehouse = Number(product.stock_warehouse) || 0;
   var shop = Number(product.stock_shop) || 0;
+  if (storeId) {
+    var stockResult = await supabaseClient.from("store_product_stocks").select("quantity").eq("store_id", storeId).eq("product_id", product.id).maybeSingle();
+    if (stockResult.error) throw stockResult.error;
+    shop = Number(stockResult.data && stockResult.data.quantity) || 0;
+  }
 
   if (warehouse < quantity) {
     throw new Error("Stock armazem insuficiente. Disponivel: " + warehouse);
   }
 
-  var updateResult = await supabaseClient
-    .from("products")
-    .update({
-      stock_warehouse: warehouse - quantity,
-      stock_shop: shop + quantity
-    })
-    .eq("id", product.id);
-
-  if (updateResult.error) throw updateResult.error;
+  if (storeId) {
+    var transfer = await supabaseClient.rpc("transfer_warehouse_to_store", { p_store_id: storeId, p_product_id: product.id, p_quantity: quantity });
+    if (transfer.error) throw transfer.error;
+  } else {
+    var updateResult = await supabaseClient
+      .from("products")
+      .update({ stock_warehouse: warehouse - quantity, stock_shop: shop + quantity })
+      .eq("id", product.id);
+    if (updateResult.error) throw updateResult.error;
+  }
 
   return {
     product_id: product.id,
@@ -3154,6 +3444,7 @@ async function transferProductToShop(productName, quantity) {
 
 async function transferAllProductsToShop() {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
 
   var productsResult = await supabaseClient
     .from("products")
@@ -3171,18 +3462,24 @@ async function transferAllProductsToShop() {
     var row = rows[i];
     var warehouse = Number(row.stock_warehouse) || 0;
     var shop = Number(row.stock_shop) || 0;
+    if (storeId) {
+      var stockRow = await supabaseClient.from("store_product_stocks").select("quantity").eq("store_id", storeId).eq("product_id", row.id).maybeSingle();
+      if (stockRow.error) throw stockRow.error;
+      shop = Number(stockRow.data && stockRow.data.quantity) || 0;
+    }
 
     if (warehouse <= 0) continue;
 
-    var updateResult = await supabaseClient
-      .from("products")
-      .update({
-        stock_warehouse: 0,
-        stock_shop: shop + warehouse
-      })
-      .eq("id", row.id);
-
-    if (updateResult.error) throw updateResult.error;
+    if (storeId) {
+      var transfer = await supabaseClient.rpc("transfer_warehouse_to_store", { p_store_id: storeId, p_product_id: row.id, p_quantity: warehouse });
+      if (transfer.error) throw transfer.error;
+    } else {
+      var updateResult = await supabaseClient
+        .from("products")
+        .update({ stock_warehouse: 0, stock_shop: shop + warehouse })
+        .eq("id", row.id);
+      if (updateResult.error) throw updateResult.error;
+    }
 
     movedRows.push({
       product_id: row.id,
@@ -3281,6 +3578,7 @@ function findProductForCartItem(item) {
 }
 async function saveSaleToSupabase(data) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
 
   var items = data.items || [];
   var receiptNo = generateReceiptNo();
@@ -3319,17 +3617,21 @@ Object.keys(qtyByProduct).forEach(function(productKey) {
   }
 });
 
-  var saleResult = await insertSingleWithAzulAudit("sales", {
+  var salePayload = {
       organization_id: organizationId,
       receipt_no: receiptNo,
       client_name: data.clientName || "Anonimo",
+      client_nif: normalizeClientNif(data.clientNif) || null,
       sale_date: data.saleDate || new Date().toISOString().split("T")[0],
       sale_type: data.saleType || "interno",
       total: total,
       profit: profit,
       payment_summary: getPaymentSummary(data.paymentLines || []),
-      payment_lines: data.paymentLines || []
-    });
+      payment_lines: data.paymentLines || [],
+      cash_register_session_id: data.cashRegisterSessionId || null
+    };
+  if (storeId) salePayload.store_id = storeId;
+  var saleResult = await insertSingleWithAzulAudit("sales", salePayload);
 
   if (saleResult.error) throw saleResult.error;
 
@@ -3384,17 +3686,16 @@ Object.keys(qtyByProduct).forEach(function(productKey) {
 
   if (!stockProduct) continue;
 
-    var newShopStock = Math.max(
-      0,
-      (Number(stockProduct.stockBoutique) || 0) - (Number(groupedStock[stockKey]) || 0)
-    );
-
-    var stockResult = await supabaseClient
-      .from("products")
-      .update({
-        stock_shop: newShopStock
-      })
-      .eq("id", stockProduct.id);
+    var stockResult = storeId
+      ? await supabaseClient.rpc("adjust_store_product_stock", {
+          p_store_id: storeId,
+          p_product_id: stockProduct.id,
+          p_delta: -(Number(groupedStock[stockKey]) || 0)
+        })
+      : await supabaseClient
+          .from("products")
+          .update({ stock_shop: Math.max(0, (Number(stockProduct.stockBoutique) || 0) - (Number(groupedStock[stockKey]) || 0)) })
+          .eq("id", stockProduct.id);
 
     if (stockResult.error) throw stockResult.error;
     }
@@ -3550,6 +3851,7 @@ async function getClientFicheFromSupabase(clientName) {
 
   return {
     name: clientName,
+    nif: (sales.find(function(sale) { return !!normalizeClientNif(sale.client_nif); }) || {}).client_nif || "",
     totalCompra: totalCompra,
     totalDette: totalDette,
     transactions: sales.length + payments.length,
@@ -3627,6 +3929,7 @@ async function registerClientPaymentInSupabase(data) {
 
 async function getSalesHistoryFromSupabase(params) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
 
   params = params || {};
   var from = params.from || "";
@@ -3639,6 +3942,8 @@ async function getSalesHistoryFromSupabase(params) {
     .eq("organization_id", organizationId)
     .order("sale_date", { ascending: false })
     .order("created_at", { ascending: false });
+
+  if (storeId) salesQuery = salesQuery.eq("store_id", storeId);
 
   if (from) {
     salesQuery = salesQuery.gte("sale_date", from);
@@ -3927,6 +4232,7 @@ async function createClientDebtIfNeeded(sale, data, total) {
 }
 async function getDashboardDataFromSupabase(filters) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
 
   filters = filters || {};
   var from = filters.from || "";
@@ -3938,6 +4244,8 @@ async function getDashboardDataFromSupabase(filters) {
     .from("sales")
     .select("*")
     .eq("organization_id", organizationId);
+
+  if (storeId) salesQuery = salesQuery.eq("store_id", storeId);
 
   if (from) salesQuery = salesQuery.gte("sale_date", from);
   if (to) salesQuery = salesQuery.lte("sale_date", to);
@@ -3966,6 +4274,21 @@ async function getDashboardDataFromSupabase(filters) {
   if (productsResult.error) throw productsResult.error;
 
   var productRows = productsResult.data || [];
+  if (storeId && productRows.length) {
+    var dashboardStocks = await supabaseClient
+      .from("store_product_stocks")
+      .select("product_id,quantity")
+      .eq("store_id", storeId)
+      .in("product_id", productRows.map(function(product) { return product.id; }));
+    if (dashboardStocks.error) throw dashboardStocks.error;
+    var dashboardStockMap = {};
+    (dashboardStocks.data || []).forEach(function(stock) { dashboardStockMap[stock.product_id] = Number(stock.quantity) || 0; });
+    productRows = productRows.map(function(product) {
+      var scoped = Object.assign({}, product);
+      scoped.stock_shop = dashboardStockMap[product.id] || 0;
+      return scoped;
+    });
+  }
   var dashboardProductRows = filterDashboardProducts(productRows, prodFilter, fornFilter);
   var productByName = {};
 
@@ -4062,6 +4385,8 @@ console.log(items);
   .eq("organization_id", organizationId)
   .order("expense_date", { ascending: false })
   .order("created_at", { ascending: false });
+
+if (storeId) expenseQuery = expenseQuery.eq("store_id", storeId);
 
 if (from) expenseQuery = expenseQuery.gte("expense_date", from);
 if (to) expenseQuery = expenseQuery.lte("expense_date", to);
@@ -4203,6 +4528,7 @@ async function savePurchaseToSupabase(data) {
 
   // The initial call and any offline retry must reuse the same transaction ID.
   data.organizationId = organizationId;
+  if (data.storeId === undefined) data.storeId = getActiveAzulStoreId() || null;
   data.requestId = data.requestId || crypto.randomUUID();
   data.stockMode = data.stockMode || getStockMode();
   var result = await supabaseClient.rpc("register_inventory_purchase", {
@@ -4213,7 +4539,8 @@ async function savePurchaseToSupabase(data) {
     p_paid_amount: Number(data.paidAmount || paid || 0) || 0,
     p_created_at: data.purchaseDate ? String(data.purchaseDate).slice(0, 10) + "T12:00:00+01:00" : null,
     p_stock_mode: data.stockMode,
-    p_items: items
+    p_items: items,
+    p_store_id: data.storeId
   });
 
   if (result.error) throw result.error;
@@ -4291,6 +4618,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   var userOk = await verifyCurrentUserAccess();
   if (!userOk) return;
   await loadAzulRoleCatalog();
+  await loadAzulStores();
   var now = new Date();
   document.getElementById('dateTxt').textContent =
     now.toLocaleDateString('pt-PT', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
@@ -4426,8 +4754,12 @@ function goTo(page, btn) {
       switchFornTab('fiche', document.getElementById('forn-tab-fiche'));
     }
     if (page === 'clientes') renderClientDatalist();
+    if (page === 'caixa') loadCashRegisterModule();
     if (page === 'tresorerie') loadTesouraria();
     if (page === 'comptabilite') loadContabilidade();
+    if (page === 'fiscalidade') loadFiscalidade();
+    if (page === 'fiscal_documents') loadFiscalDocumentRegister();
+    if (page === 'saft') loadSaftPage();
     if (page === 'corrections') loadCorrections();
     if (page === 'transfert') {
       applyStockModeUi();
@@ -5513,6 +5845,7 @@ function renderDashboardDebts(data) {
 
 async function getDashboardPurchasesFromSupabase(filters) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
   filters = filters || {};
   var now = new Date();
   var today = localDateKey(now);
@@ -5526,6 +5859,8 @@ async function getDashboardPurchasesFromSupabase(filters) {
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: false })
     .limit(300);
+
+  if (storeId) query = query.eq("store_id", storeId);
 
   if (from) query = query.gte("created_at", from + "T00:00:00");
   if (to) query = query.lte("created_at", to + "T23:59:59");
@@ -6352,6 +6687,7 @@ function getSalesAnalyticsFilters() {
 
 async function getSalesAnalyticsFromSupabase(filters) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
   var salesQuery = supabaseClient
     .from("sales")
     .select("*")
@@ -6360,6 +6696,8 @@ async function getSalesAnalyticsFromSupabase(filters) {
     .lte("sale_date", filters.to)
     .order("sale_date", { ascending: true })
     .order("created_at", { ascending: true });
+
+  if (storeId) salesQuery = salesQuery.eq("store_id", storeId);
 
   var salesResult = await salesQuery;
   if (salesResult.error) throw salesResult.error;
@@ -11771,9 +12109,43 @@ function setCartQty(i, value) {
 
 function removeItem(i) { cart.splice(i, 1); renderCart(); }
 
+function normalizeClientNif(value) {
+  return String(value || "").trim().replace(/\s+/g, "").toUpperCase();
+}
+
+function normalizeSaleClientNif() {
+  var input = document.getElementById("clientNifInput");
+  if (input) input.value = normalizeClientNif(input.value);
+}
+
+async function prefillSaleClientNif() {
+  var nameInput = document.getElementById("clientInput");
+  var nifInput = document.getElementById("clientNifInput");
+  var organizationId = getAzulOrganizationId();
+  var clientName = String((nameInput || {}).value || "").trim();
+  if (!nifInput || !organizationId || !clientName || normalizeClientNif(nifInput.value)) return;
+  try {
+    var result = await supabaseClient
+      .from("sales")
+      .select("client_nif")
+      .eq("organization_id", organizationId)
+      .eq("client_name", clientName)
+      .not("client_nif", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (!result.error && result.data && result.data[0] && result.data[0].client_nif) {
+      nifInput.value = normalizeClientNif(result.data[0].client_nif);
+    }
+  } catch (e) {
+    console.warn("Nao foi possivel preencher o NIF do cliente:", e);
+  }
+}
+
 function clearCart() {
   cart = [];
   document.getElementById('clientInput').value = '';
+  var clientNifInput = document.getElementById('clientNifInput');
+  if (clientNifInput) clientNifInput.value = '';
   closePaymentModal();
   renderCart();
   updatePaymentStatus();
@@ -13084,10 +13456,25 @@ if (!finalPaymentLines) {
 
 var hasCredito = getCreditoAmountFromPaymentLines(finalPaymentLines, totalVenda) > 0;
 var clientName = document.getElementById("clientInput").value.trim();
+var clientNif = normalizeClientNif((document.getElementById("clientNifInput") || {}).value || "");
+var cashRegisterSession = null;
 
 if (hasCredito && !clientName) {
   toast("Venda a credito precisa de nome do cliente.", "error");
   return;
+}
+
+if (getPhysicalCashAmount(finalPaymentLines) > 0) {
+  try {
+    cashRegisterSession = await getOpenCashRegisterSession();
+  } catch (e) {
+    toast("Nao foi possivel verificar o tour de caixa: " + (e.message || e), "error");
+    return;
+  }
+  if (!cashRegisterSession) {
+    toast("Abra o seu turno no modulo Caixa antes de receber dinheiro em Cash.", "error");
+    return;
+  }
 }
 
   var btn = document.getElementById("paymentConfirmBtn") || document.getElementById("confirmBtn");
@@ -13102,6 +13489,8 @@ if (hasCredito && !clientName) {
   var salePayload = {
     saleDate: document.getElementById("vendaDate").value,
     clientName: clientName || "Anonimo",
+    clientNif: clientNif,
+    cashRegisterSessionId: cashRegisterSession ? cashRegisterSession.id : null,
     saleType: selectedType,
     paymentLines: finalPaymentLines,
     items: cart
@@ -13116,6 +13505,7 @@ if (hasCredito && !clientName) {
       recibo: result.receiptNo,
       date: document.getElementById("vendaDate").value,
       client: document.getElementById("clientInput").value.trim() || "Anonimo",
+      clientNif: clientNif,
       pay: getPaymentSummary(paymentLines),
       items: cart.map(function(item) {
         return {
@@ -13433,6 +13823,7 @@ function getSampleReceiptData() {
     recibo: 'AZ-EXEMPLO-001',
     date: new Date().toISOString().split('T')[0],
     client: 'Cliente exemplo',
+    clientNif: '5000000000',
     pagamento: 'Cash: 5 000 ' + cur,
     total: 5000,
     items: [
@@ -13473,6 +13864,11 @@ function showReceipt(d) {
   document.getElementById('r-num').textContent = d.recibo;
   document.getElementById('r-date').textContent = d.date;
   document.getElementById('r-client').textContent = d.client;
+  var clientNif = normalizeClientNif(d.clientNif || d.nif || '');
+  var clientNifLine = document.getElementById('r-client-nif-line');
+  var clientNifValue = document.getElementById('r-client-nif');
+  if (clientNifValue) clientNifValue.textContent = clientNif;
+  if (clientNifLine) clientNifLine.style.display = clientNif ? 'block' : 'none';
   document.getElementById('r-pay').textContent = d.pagamento || d.pay || "-";
   document.getElementById('r-total').textContent = fmt(d.total);
 
@@ -13540,6 +13936,7 @@ function showReceipt(d) {
 
   document.getElementById('r-date-line').style.display   = showDate    ? 'block' : 'none';
   document.getElementById('r-client-line').style.display = showClient  ? 'block' : 'none';
+  if (clientNifLine) clientNifLine.style.display = showClient && clientNif ? 'block' : 'none';
   document.getElementById('r-pay-line').style.display    = showPayment ? 'block' : 'none';
   document.getElementById('r-num-line').style.display    = showRecibo  ? 'block' : 'none';
 
@@ -13587,7 +13984,7 @@ function printReceipt() {
     '.r-qr img { display:block; width:24mm; height:24mm; object-fit:contain; margin:0 auto 1mm; image-rendering:pixelated; }' +
     '.r-thanks { text-align:center; font-size:' + Math.max(textSize - 1, 8) + 'pt; color:#000; font-style:normal; font-weight:600; margin-top:3mm; }' +
     '.r-actions { display:none; }' +
-    '#r-address-line, #r-phone-line, #r-nif-line { font-size:' + Math.max(textSize - 1, 8) + 'pt; text-align:center; color:#000; font-weight:700; margin-bottom:1mm; }' +
+    '#r-address-line, #r-phone-line, #r-nif-line, #r-client-nif-line { font-size:' + Math.max(textSize - 1, 8) + 'pt; text-align:center; color:#000; font-weight:700; margin-bottom:1mm; }' +
     '</style></head><body>' + content + '</body></html>');
   w.document.close();
   waitForReceiptPrintAssets(w, function() {
@@ -13682,6 +14079,8 @@ function buildReceiptShareText(data) {
     "Total: " + fmt((data && data.total) || 0)
   ];
 
+  var clientNif = normalizeClientNif(data && (data.clientNif || data.nif));
+  if (clientNif) lines.splice(3, 0, "NIF cliente: " + clientNif);
   if (cfg.phone) lines.push("Telefone: " + cfg.phone);
   if (cfg.receiptQrMode === "link" && cfg.receiptQrLink) lines.push("Link: " + ensureReceiptUrlProtocol(cfg.receiptQrLink));
   return lines.filter(Boolean).join("\n");
@@ -13750,6 +14149,7 @@ async function createReceiptPdfBlob() {
   if (cfg.showRecibo !== false) line("N Recibo:", data.recibo || "-", textSize, true);
   if (cfg.showDate !== false) line("Data:", data.date || "-", textSize, false);
   if (cfg.showClient !== false) line("Cliente:", data.client || "Anonimo", textSize, false);
+  if (cfg.showClient !== false && normalizeClientNif(data.clientNif || data.nif || "")) line("NIF cliente:", normalizeClientNif(data.clientNif || data.nif || ""), textSize, false);
   if (cfg.showPayment !== false) line("Pagamento:", data.pagamento || data.pay || "-", textSize, false);
   divider();
 
@@ -13874,6 +14274,7 @@ function loadCompraHistoriqueDebounced() {
 
 async function getCompraHistoriqueFromSupabase() {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
 
   var from = document.getElementById("achatHistFrom") ? document.getElementById("achatHistFrom").value : "";
   var to = document.getElementById("achatHistTo") ? document.getElementById("achatHistTo").value : "";
@@ -14410,6 +14811,7 @@ async function saveCompra() {
 
   var purchasePayload = {
     organizationId: getAzulOrganizationId(),
+    storeId: getActiveAzulStoreId() || null,
     stockMode: getStockMode(),
     forn: supplier,
     items: items,
@@ -16506,14 +16908,16 @@ function renderDespesaDashboard(data) {
 }
 async function saveExpenseToSupabase(data) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
 
   var payload = {
-      organization_id: organizationId,
-      expense_date: data.date || new Date().toISOString().split("T")[0],
-      category: normalizeDespesaCategoriaLabel(data.tipo || data.category || "Outros"),
-      description: data.desc || "",
-      amount: Number(data.montant) || 0
+    organization_id: organizationId,
+    expense_date: data.date || new Date().toISOString().split("T")[0],
+    category: normalizeDespesaCategoriaLabel(data.tipo || data.category || "Outros"),
+    description: data.desc || "",
+    amount: Number(data.montant) || 0
   };
+  if (storeId) payload.store_id = storeId;
   if (data.onlineCostKind) {
     payload.online_cost_kind = data.onlineCostKind;
     payload.online_campaign_id = data.onlineCampaignId || null;
@@ -16527,6 +16931,7 @@ async function saveExpenseToSupabase(data) {
 
 async function getExpensesFromSupabase(filters) {
   var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
 
   filters = filters || {};
 
@@ -16536,6 +16941,8 @@ async function getExpensesFromSupabase(filters) {
     .eq("organization_id", organizationId)
     .order("expense_date", { ascending: false })
     .order("created_at", { ascending: false });
+
+  if (storeId) query = query.eq("store_id", storeId);
 
   if (filters.from) query = query.gte("expense_date", filters.from);
   if (filters.to) query = query.lte("expense_date", filters.to);
@@ -17024,6 +17431,8 @@ async function getRhHistoryFromSupabase() {
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: false })
     .limit(300);
+
+  if (storeId) query = query.eq("store_id", storeId);
   if (employeesResult.error) throw employeesResult.error;
 
   var attendanceResult = await supabaseClient
@@ -17221,6 +17630,522 @@ function initRhPage() {
   loadRhDashboard();
 }
 // Registo por chave de licenca
+
+var cashRegisterActionInProgress = false;
+var cashRegisterCloseProgressTimers = [];
+
+function getPhysicalCashAmount(lines) {
+  return (lines || []).reduce(function(sum, line) {
+    var method = String(line.method || "").toLowerCase();
+    if (method === "cash" || method === "dinheiro") return sum + (Number(line.montant) || 0);
+    return sum;
+  }, 0);
+}
+
+async function getOpenCashRegisterSession() {
+  var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
+  var userId = await getAzulCurrentUserId();
+  if (!organizationId || !userId) return null;
+
+  var query = supabaseClient
+    .from("cash_register_sessions")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .eq("opened_by", userId)
+    .eq("status", "open")
+    .order("opened_at", { ascending: false })
+    .limit(1);
+  if (storeId) query = query.eq("store_id", storeId);
+  var result = await query;
+
+  if (result.error) throw result.error;
+  return (result.data || [])[0] || null;
+}
+
+function isCashShiftMigrationPending(error) {
+  var message = String((error && error.message) || error || "").toLowerCase();
+  return message.indexOf("review_status") >= 0 || message.indexOf("cash_register_events") >= 0 || message.indexOf("schema cache") >= 0;
+}
+
+async function getOwnPendingCashReview() {
+  var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
+  var userId = await getAzulCurrentUserId();
+  if (!organizationId || !userId) return null;
+  var result = await supabaseClient
+    .from("cash_register_sessions")
+    .select("id, closed_at, difference_amount, closing_note")
+    .eq("organization_id", organizationId)
+    .eq("opened_by", userId)
+    .eq("review_status", "pending")
+    .order("closed_at", { ascending: false })
+    .limit(1);
+  if (storeId) result = await supabaseClient
+    .from("cash_register_sessions")
+    .select("id, closed_at, difference_amount, closing_note")
+    .eq("organization_id", organizationId)
+    .eq("opened_by", userId)
+    .eq("review_status", "pending")
+    .eq("store_id", storeId)
+    .order("closed_at", { ascending: false })
+    .limit(1);
+  if (result.error) {
+    if (isCashShiftMigrationPending(result.error)) return null;
+    throw result.error;
+  }
+  return (result.data || [])[0] || null;
+}
+
+async function getCashRegisterSummary(sessionId) {
+  var result = await supabaseClient.rpc("get_cash_register_summary", { p_session_id: sessionId });
+  if (result.error) throw result.error;
+  return (result.data || [])[0] || {
+    opening_amount: 0,
+    cash_sales: 0,
+    cash_in: 0,
+    cash_out: 0,
+    expected_amount: 0
+  };
+}
+
+function cashRegisterMetric(label, value, color) {
+  return '<div style="background:var(--surface2);border-radius:10px;padding:12px;min-width:120px;">' +
+    '<div style="font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);">' + escapeDespesaHtml(label) + '</div>' +
+    '<div style="margin-top:5px;font-size:18px;font-weight:800;color:' + (color || 'var(--text)') + ';">' + fmt(value || 0) + '</div>' +
+    '</div>';
+}
+
+function canSuperviseCashRegister() {
+  var role = getAzulCurrentRole();
+  return role === "owner" || role === "manager";
+}
+
+async function loadCashRegisterModule() {
+  await loadCashRegisterPanel();
+
+  var supervisionSection = document.getElementById("cashRegisterSupervisorSection");
+  var supervisionPanel = document.getElementById("cashierSupervisionPanel");
+  var historySection = document.getElementById("cashRegisterHistorySection");
+  if (!canSuperviseCashRegister()) {
+    if (supervisionSection) supervisionSection.style.display = "none";
+    if (historySection) historySection.style.display = "none";
+    return;
+  }
+
+  if (supervisionSection) supervisionSection.style.display = "";
+  if (historySection) historySection.style.display = "";
+  if (supervisionPanel) supervisionPanel.innerHTML = '<div class="empty">A carregar supervisao...</div>';
+
+  var supervision = await loadCashierSupervision();
+  if (supervisionPanel) {
+    supervisionPanel.innerHTML = renderCashierSupervision(supervision.rows, supervision.error);
+  }
+  await loadCashRegisterHistory();
+}
+
+async function loadCashRegisterHistory() {
+  var body = document.getElementById("cashRegisterHistoryBody");
+  if (!body) return;
+  if (!canSuperviseCashRegister()) return;
+  var organizationId = getAzulOrganizationId();
+  var storeId = getActiveAzulStoreId();
+  if (!organizationId) return;
+
+  var from = String((document.getElementById("cashHistoryFrom") || {}).value || "");
+  var to = String((document.getElementById("cashHistoryTo") || {}).value || "");
+  var status = String((document.getElementById("cashHistoryStatus") || {}).value || "");
+
+  var query = supabaseClient
+    .from("cash_register_sessions")
+    .select("id, opened_at, opened_by_name, status, expected_amount, counted_amount, difference_amount, closing_note, review_status, reviewed_at, reviewed_by_name, review_note")
+    .eq("organization_id", organizationId)
+    .order("opened_at", { ascending: false })
+    .limit(100);
+  if (storeId) query = query.eq("store_id", storeId);
+  if (from) query = query.gte("opened_at", from + "T00:00:00");
+  if (to) query = query.lte("opened_at", to + "T23:59:59");
+  if (status) query = query.eq("status", status);
+
+  var result = await query;
+  if (result.error && isCashShiftMigrationPending(result.error)) {
+    var fallbackQuery = supabaseClient
+      .from("cash_register_sessions")
+      .select("id, opened_at, opened_by_name, status, expected_amount, counted_amount, difference_amount, closing_note")
+      .eq("organization_id", organizationId)
+      .order("opened_at", { ascending: false })
+      .limit(100);
+    if (storeId) fallbackQuery = fallbackQuery.eq("store_id", storeId);
+    if (from) fallbackQuery = fallbackQuery.gte("opened_at", from + "T00:00:00");
+    if (to) fallbackQuery = fallbackQuery.lte("opened_at", to + "T23:59:59");
+    if (status) fallbackQuery = fallbackQuery.eq("status", status);
+    result = await fallbackQuery;
+  }
+  if (result.error) throw result.error;
+
+  var rows = result.data || [];
+  body.innerHTML = rows.length ? rows.map(function(row) {
+    var isOpen = row.status === "open";
+    var difference = row.difference_amount;
+    var differenceColor = Number(difference) === 0 ? 'var(--green)' : 'var(--red)';
+    var reviewStatus = String(row.review_status || 'not_required');
+    var review = isOpen ? '-' : reviewStatus === 'pending'
+      ? '<span class="cashier-state pending">A verificar</span><button type="button" class="cashier-history-btn" style="margin-left:6px;" onclick="openCashShiftReview(\'' + row.id + '\')">Rever</button>'
+      : reviewStatus === 'reviewed'
+        ? '<span class="cashier-state closed">Revisto</span><small style="display:block;margin-top:4px;color:var(--muted);">' + escapeDespesaHtml(row.reviewed_by_name || '-') + '</small>'
+        : '<span class="cashier-state closed">Equilibrado</span>';
+    return '<tr>' +
+      '<td>' + escapeDespesaHtml(String(row.opened_at || "").replace("T", " ").slice(0, 16)) + '</td>' +
+      '<td>' + escapeDespesaHtml(row.opened_by_name || "-") + '</td>' +
+      '<td><span style="font-weight:800;color:' + (isOpen ? 'var(--orange)' : 'var(--green)') + ';">' + (isOpen ? 'Aberto' : 'Fechado') + '</span></td>' +
+      '<td>' + (isOpen ? '-' : fmt(row.expected_amount || 0)) + '</td>' +
+      '<td>' + (isOpen ? '-' : fmt(row.counted_amount || 0)) + '</td>' +
+      '<td style="font-weight:800;color:' + (isOpen ? 'var(--muted)' : differenceColor) + ';">' + (isOpen ? '-' : fmt(difference || 0)) + '</td>' +
+      '<td style="max-width:200px;font-size:12px;color:var(--muted);">' + escapeDespesaHtml(row.closing_note || (isOpen ? 'Em curso' : '-')) + '</td>' +
+      '<td>' + review + '</td>' +
+      '<td>' + (isOpen ? '' : '<button class="filter-btn" style="padding:6px 10px;font-size:11px;" onclick="printCashRegisterReport(\'' + row.id + '\')">Imprimir</button>') + '</td>' +
+      '</tr>';
+  }).join("") : '<tr><td colspan="9" class="empty">Nenhum tour encontrado neste filtro.</td></tr>';
+}
+
+async function printCashRegisterReport(sessionId) {
+  try {
+    var sessionResult = await supabaseClient
+      .from("cash_register_sessions")
+      .select("*")
+      .eq("id", sessionId)
+      .single();
+    if (sessionResult.error) throw sessionResult.error;
+    var session = sessionResult.data;
+    var summary = await getCashRegisterSummary(sessionId);
+    var movementsResult = await supabaseClient
+      .from("cash_register_movements")
+      .select("movement_kind, amount, reason, occurred_at, created_by_name")
+      .eq("session_id", sessionId)
+      .order("created_at", { ascending: true });
+    if (movementsResult.error) throw movementsResult.error;
+    var eventsResult = await supabaseClient
+      .from("cash_register_events")
+      .select("event_type, actor_name, details, created_at")
+      .eq("session_id", sessionId)
+      .order("created_at", { ascending: true });
+    if (eventsResult.error && !isCashShiftMigrationPending(eventsResult.error)) throw eventsResult.error;
+
+    var win = window.open("", "_blank", "width=680,height=820");
+    if (!win) { toast("Permite popups para imprimir o relatorio.", "error"); return; }
+    var movements = movementsResult.data || [];
+    var movementRows = movements.length ? movements.map(function(row) {
+      var isIn = row.movement_kind === "cash_in";
+      return '<tr><td>' + escapeDespesaHtml(String(row.occurred_at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + (isIn ? 'Entrada' : 'Saida') + '</td><td>' + escapeDespesaHtml(row.reason || '') + '</td><td style="text-align:right;color:' + (isIn ? '#087f5b' : '#b42318') + ';font-weight:700;">' + (isIn ? '+' : '-') + fmt(row.amount || 0) + '</td></tr>';
+    }).join('') : '<tr><td colspan="4" style="color:#666;">Sem movimentos manuais neste tour.</td></tr>';
+    var difference = Number(session.difference_amount) || 0;
+    var reviewText = session.review_status === 'pending'
+      ? '<div class="note"><b>Revisao obrigatoria:</b> este desvio aguarda verificacao do responsavel.</div>'
+      : session.review_status === 'reviewed'
+        ? '<div class="note"><b>Revisao:</b> ' + escapeDespesaHtml(session.reviewed_by_name || '-') + ' - ' + escapeDespesaHtml(session.review_note || '') + '</div>'
+        : '';
+    var events = eventsResult.data || [];
+    var eventRows = events.length ? events.map(function(event) {
+      var labels = { opened: 'Abertura', cash_in: 'Entrada', cash_out: 'Saida', closed: 'Fecho', reviewed: 'Revisao' };
+      return '<tr><td>' + escapeDespesaHtml(String(event.created_at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + escapeDespesaHtml(labels[event.event_type] || event.event_type) + '</td><td>' + escapeDespesaHtml(event.actor_name || '-') + '</td></tr>';
+    }).join('') : '<tr><td colspan="3" style="color:#666;">Sem eventos registados.</td></tr>';
+    win.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Fecho de caixa</title><style>body{font-family:Arial,sans-serif;color:#111;margin:28px;max-width:720px}h1{margin:0 0 4px;color:#0f4aa2}p{color:#555;margin:4px 0}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:22px 0}.metric{border:1px solid #ddd;border-radius:8px;padding:12px}.metric small{display:block;color:#666;text-transform:uppercase;font-weight:700}.metric b{display:block;font-size:20px;margin-top:5px}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:9px 6px;border-bottom:1px solid #ddd;text-align:left;font-size:12px}th{color:#555;text-transform:uppercase;font-size:10px}.note{margin-top:20px;padding:12px;background:#f6f6f6;border-radius:8px}.footer{margin-top:32px;font-size:11px;color:#666;text-align:center}</style></head><body>' +
+      '<h1>Fecho de caixa</h1><p>Azul Gestao - Tour de ' + escapeDespesaHtml(session.opened_by_name || 'Caixa') + '</p><p>Abertura: ' + escapeDespesaHtml(String(session.opened_at || '').replace('T', ' ').slice(0, 16)) + ' | Fecho: ' + escapeDespesaHtml(String(session.closed_at || '').replace('T', ' ').slice(0, 16)) + '</p>' +
+      '<div class="grid"><div class="metric"><small>Fundo inicial</small><b>' + fmt(summary.opening_amount || 0) + '</b></div><div class="metric"><small>Vendas Cash</small><b>' + fmt(summary.cash_sales || 0) + '</b></div><div class="metric"><small>Entradas / Saidas</small><b>' + fmt(summary.cash_in || 0) + ' / ' + fmt(summary.cash_out || 0) + '</b></div><div class="metric"><small>Esperado</small><b>' + fmt(session.expected_amount || summary.expected_amount || 0) + '</b></div><div class="metric"><small>Contado</small><b>' + fmt(session.counted_amount || 0) + '</b></div><div class="metric"><small>Desvio</small><b style="color:' + (difference === 0 ? '#087f5b' : '#b42318') + ';">' + fmt(difference) + '</b></div></div>' +
+      '<h2 style="font-size:16px;">Movimentos manuais</h2><table><thead><tr><th>Data</th><th>Tipo</th><th>Motivo</th><th>Montante</th></tr></thead><tbody>' + movementRows + '</tbody></table>' +
+      (session.closing_note ? '<div class="note"><b>Justificacao:</b> ' + escapeDespesaHtml(session.closing_note) + '</div>' : '') +
+      reviewText +
+      '<h2 style="font-size:16px;">Rasto do turno</h2><table><thead><tr><th>Data</th><th>Evento</th><th>Responsavel</th></tr></thead><tbody>' + eventRows + '</tbody></table>' +
+      '<div class="footer">Gerado por Azul Gestao</div><script>window.onload=function(){window.print();}</script></body></html>');
+    win.document.close();
+  } catch (e) {
+    toast("Erro ao preparar relatorio de caixa: " + (e.message || e), "error");
+  }
+}
+
+function closeCashShiftReview() {
+  var modal = document.getElementById("cash-shift-review-modal");
+  if (modal) modal.remove();
+}
+
+async function openCashShiftReview(sessionId) {
+  if (!canSuperviseCashRegister()) {
+    toast("Apenas o proprietario ou gerente pode rever desvios.", "error");
+    return;
+  }
+
+  closeCashShiftReview();
+  var modal = document.createElement("div");
+  modal.id = "cash-shift-review-modal";
+  modal.className = "cashier-history-modal";
+  modal.innerHTML = '<div class="cashier-history-dialog cash-shift-review-dialog" role="dialog" aria-modal="true" aria-label="Rever desvio de caixa">' +
+    '<div class="cashier-history-dialog-head"><div><span>REVISAO DE DESVIO</span><strong>A carregar turno...</strong></div><button type="button" onclick="closeCashShiftReview()" aria-label="Fechar">x</button></div>' +
+    '<div class="cash-shift-review-body"><div class="empty">A carregar dados do turno...</div></div></div>';
+  document.body.appendChild(modal);
+
+  try {
+    var result = await supabaseClient
+      .from("cash_register_sessions")
+      .select("id, opened_at, closed_at, opened_by_name, expected_amount, counted_amount, difference_amount, closing_note, review_status")
+      .eq("id", sessionId)
+      .single();
+    if (result.error) throw result.error;
+    var session = result.data;
+    if (session.review_status !== "pending") {
+      throw new Error("Este turno ja nao aguarda revisao.");
+    }
+
+    modal.querySelector(".cashier-history-dialog-head strong").textContent = "Tour de " + (session.opened_by_name || "Caissier");
+    var body = modal.querySelector(".cash-shift-review-body");
+    body.innerHTML =
+      '<div class="cash-shift-review-metrics">' +
+        '<div><span>Esperado</span><strong>' + fmt(session.expected_amount || 0) + '</strong></div>' +
+        '<div><span>Contado</span><strong>' + fmt(session.counted_amount || 0) + '</strong></div>' +
+        '<div class="difference"><span>Desvio</span><strong>' + fmt(session.difference_amount || 0) + '</strong></div>' +
+      '</div>' +
+      '<div class="cash-shift-review-context"><strong>Justificacao do caissier</strong><p>' + escapeDespesaHtml(session.closing_note || "Nenhuma justificacao registada.") + '</p><small>Fechado em ' + escapeDespesaHtml(String(session.closed_at || "").replace("T", " ").slice(0, 16)) + '</small></div>' +
+      '<label class="cash-shift-review-note"><span>Nota do responsavel</span><textarea id="cashShiftReviewNote" maxlength="240" placeholder="Ex: Conferido com o caissier; 500 Kz entregues a cliente por erro de troco."></textarea></label>' +
+      '<div class="cash-shift-review-actions"><button type="button" class="ghost" onclick="closeCashShiftReview()">Cancelar</button><button type="button" class="form-submit" id="cashShiftReviewSubmit" onclick="submitCashShiftReview(\'' + session.id + '\')">Confirmar revisao</button></div>';
+  } catch (e) {
+    var body = modal.querySelector(".cash-shift-review-body");
+    if (body) body.innerHTML = '<div class="cashier-supervision-empty">Nao foi possivel abrir a revisao: ' + escapeDespesaHtml(e.message || e) + '</div>';
+  }
+}
+
+async function submitCashShiftReview(sessionId) {
+  if (!canSuperviseCashRegister() || cashRegisterActionInProgress) return;
+  var note = String((document.getElementById("cashShiftReviewNote") || {}).value || "").trim();
+  if (note.length < 5) {
+    toast("Escreva uma nota de revisao com pelo menos 5 caracteres.", "error");
+    return;
+  }
+
+  cashRegisterActionInProgress = true;
+  var button = document.getElementById("cashShiftReviewSubmit");
+  if (button) { button.disabled = true; button.textContent = "A confirmar..."; }
+  try {
+    var result = await supabaseClient.rpc("review_cash_register_shift", {
+      p_session_id: sessionId,
+      p_review_note: note,
+      p_actor_name: getAzulCurrentUserName()
+    });
+    if (result.error) throw result.error;
+    logAzulAction("cash:review", "cash_register", "success", { session_id: sessionId });
+    closeCashShiftReview();
+    toast("Desvio revisto e registado no historico.", "success");
+    await loadCashRegisterModule();
+  } catch (e) {
+    toast("Erro ao rever o desvio: " + (e.message || e), "error");
+  } finally {
+    cashRegisterActionInProgress = false;
+    if (button) { button.disabled = false; button.textContent = "Confirmar revisao"; }
+  }
+}
+
+async function loadCashRegisterPanel() {
+  var panel = document.getElementById("cashRegisterPanel");
+  if (!panel) return;
+  try {
+    var session = await getOpenCashRegisterSession();
+    if (!session) {
+      var pendingReview = await getOwnPendingCashReview();
+      if (pendingReview) {
+        panel.innerHTML = '<div class="cash-shift-review-lock">' +
+          '<div><strong>Tour bloqueado para verificacao</strong><p>O seu ultimo tour fechou com um desvio de ' + fmt(pendingReview.difference_amount || 0) + '. O responsavel deve analisar a justificacao antes de abrir outro turno.</p>' +
+          '<small>Fecho: ' + escapeDespesaHtml(String(pendingReview.closed_at || '').replace('T', ' ').slice(0, 16)) + '</small></div>' +
+          '</div>';
+        return;
+      }
+      panel.innerHTML =
+        '<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;">' +
+          '<div class="form-group" style="margin:0;min-width:220px;flex:1;">' +
+            '<label class="form-label">Fundo inicial em Cash</label>' +
+            '<input type="number" min="0" step="0.01" class="form-input" id="cashOpeningAmount" placeholder="Ex: 20 000">' +
+          '</div>' +
+          '<div class="form-group" style="margin:0;min-width:180px;flex:1;">' +
+            '<label class="form-label">Seu codigo caixa</label>' +
+            '<input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" class="form-input" id="cashAccessCode" placeholder="4 a 8 algarismos" autocomplete="one-time-code">' +
+          '</div>' +
+          '<button class="form-submit" style="width:auto;min-width:190px;" id="cashOpenBtn" onclick="openCashRegister()">Abrir caixa</button>' +
+        '</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:10px;">O fundo inicial e o dinheiro de troco disponivel no inicio do tour.</div>';
+      return;
+    }
+
+    var summary = await getCashRegisterSummary(session.id);
+    panel.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">' +
+        '<div><strong style="color:var(--green);">Caixa aberta</strong><div style="font-size:12px;color:var(--muted);margin-top:3px;">Aberta por ' + escapeDespesaHtml(session.opened_by_name || 'Utilizador') + ' em ' + escapeDespesaHtml(String(session.opened_at || '').replace('T', ' ').slice(0, 16)) + '</div></div>' +
+        '<div style="font-size:12px;color:var(--muted);">No fim, confira os bilhetes e moedas que estao fisicamente no caixa.</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">' +
+        cashRegisterMetric('Fundo inicial', summary.opening_amount, 'var(--blue)') +
+        cashRegisterMetric('Vendas Cash', summary.cash_sales, 'var(--green)') +
+        cashRegisterMetric('Entradas', summary.cash_in, 'var(--green)') +
+        cashRegisterMetric('Saidas', summary.cash_out, 'var(--red)') +
+        cashRegisterMetric('Esperado na caixa', summary.expected_amount, 'var(--blue)') +
+      '</div>' +
+      '<div class="row2" style="margin:0;">' +
+        '<div style="border:1px solid var(--border);border-radius:10px;padding:14px;">' +
+          '<div class="card-title">Entrada ou saida de caixa</div>' +
+          '<div class="form-grid" style="max-width:none;">' +
+            '<div class="form-group"><label class="form-label">Movimento</label><select class="form-input" id="cashMovementKind"><option value="cash_in">Entrada</option><option value="cash_out">Saida</option></select></div>' +
+            '<div class="form-group"><label class="form-label">Montante</label><input type="number" min="0.01" step="0.01" class="form-input" id="cashMovementAmount" placeholder="0"></div>' +
+            '<div class="form-group full"><label class="form-label">Motivo</label><input type="text" maxlength="240" class="form-input" id="cashMovementReason" placeholder="Ex: Troco adicional, deposito no banco"></div>' +
+            '<div class="form-group full"><button class="filter-btn" id="cashMovementBtn" onclick="addCashRegisterMovement()">Registar movimento</button></div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="border:1px solid var(--border);border-radius:10px;padding:14px;">' +
+          '<div class="card-title">Fechar caixa: conferir o dinheiro</div>' +
+          '<div class="form-grid" style="max-width:none;">' +
+            '<div class="form-group"><label class="form-label">Total de bilhetes e moedas no caixa</label><input type="number" min="0" step="0.01" class="form-input" id="cashCountedAmount" placeholder="Ex: 50 000" oninput="previewCashCount(' + Number(summary.expected_amount || 0) + ')"><div id="cashCountPreview" style="font-size:12px;color:var(--muted);margin-top:6px;">O sistema espera ' + fmt(summary.expected_amount || 0) + '. Conte o dinheiro fisico e indique o total encontrado.</div></div>' +
+            '<div class="form-group full"><label class="form-label">Justificacao do desvio</label><input type="text" maxlength="240" class="form-input" id="cashClosingNote" placeholder="Obrigatoria quando existe diferenca"></div>' +
+            '<div class="form-group full"><button class="form-submit" id="cashCloseBtn" onclick="closeCashRegister(\'' + session.id + '\')">Confirmar contagem e fechar caixa</button></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  } catch (e) {
+    console.error("Erro tour de caixa:", e);
+    panel.innerHTML = '<div class="empty">Erro ao carregar a caixa: ' + escapeDespesaHtml(e.message || e) + '</div>';
+  }
+}
+
+function previewCashCount(expectedAmount) {
+  var input = document.getElementById("cashCountedAmount");
+  var preview = document.getElementById("cashCountPreview");
+  if (!input || !preview) return;
+  if (String(input.value || "").trim() === "") {
+    preview.textContent = "O sistema espera " + fmt(expectedAmount || 0) + ". Conte o dinheiro fisico e indique o total encontrado.";
+    preview.style.color = "var(--muted)";
+    return;
+  }
+  var counted = Number(input.value);
+  if (!isFinite(counted) || counted < 0) {
+    preview.textContent = "Indique apenas o total encontrado no caixa.";
+    preview.style.color = "var(--red)";
+    return;
+  }
+  var difference = counted - (Number(expectedAmount) || 0);
+  if (Math.abs(difference) < 0.01) {
+    preview.textContent = "Perfeito: o dinheiro contado corresponde ao valor esperado.";
+    preview.style.color = "var(--green)";
+  } else {
+    preview.textContent = "Diferenca de " + fmt(difference) + ". Escreva o motivo antes de fechar.";
+    preview.style.color = "var(--red)";
+  }
+}
+
+async function openCashRegister() {
+  if (!requireAzulAction("cash:manage", "abrir caixa") || cashRegisterActionInProgress) return;
+  var amount = Number((document.getElementById("cashOpeningAmount") || {}).value);
+  var accessCode = String((document.getElementById("cashAccessCode") || {}).value || "").trim();
+  if (!isFinite(amount) || amount < 0) {
+    toast("Indique um fundo inicial valido.", "error");
+    return;
+  }
+  if (!/^[0-9]{4,8}$/.test(accessCode)) {
+    toast("Indique o seu codigo de caixa com 4 a 8 algarismos.", "error");
+    return;
+  }
+  cashRegisterActionInProgress = true;
+  var btn = document.getElementById("cashOpenBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "A abrir..."; }
+  try {
+    var openCashArgs = {
+      p_organization_id: getAzulOrganizationId(),
+      p_opening_amount: amount,
+      p_actor_name: getAzulCurrentUserName(),
+      p_access_code: accessCode
+    };
+    if (getActiveAzulStoreId()) openCashArgs.p_store_id = getActiveAzulStoreId();
+    var result = await supabaseClient.rpc("open_cash_register", openCashArgs);
+    if (result.error) throw result.error;
+    logAzulAction("cash:open", "cash_register", "success", { opening_amount: amount });
+    toast("Caixa aberta com sucesso.", "success");
+    await loadCashRegisterPanel();
+  } catch (e) {
+    toast("Erro ao abrir caixa: " + (e.message || e), "error");
+  } finally {
+    cashRegisterActionInProgress = false;
+  }
+}
+
+async function addCashRegisterMovement() {
+  if (!requireAzulAction("cash:manage", "registar movimento de caixa") || cashRegisterActionInProgress) return;
+  var session;
+  try {
+    session = await getOpenCashRegisterSession();
+  } catch (e) {
+    toast("Nao foi possivel verificar o tour de caixa: " + (e.message || e), "error");
+    return;
+  }
+  var kind = (document.getElementById("cashMovementKind") || {}).value || "";
+  var amount = Number((document.getElementById("cashMovementAmount") || {}).value);
+  var reason = String((document.getElementById("cashMovementReason") || {}).value || "").trim();
+  if (!session) { toast("Abra uma caixa antes de registar um movimento.", "error"); return; }
+  if (!isFinite(amount) || amount <= 0 || reason.length < 2) { toast("Indique montante e motivo do movimento.", "error"); return; }
+  cashRegisterActionInProgress = true;
+  var btn = document.getElementById("cashMovementBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "A guardar..."; }
+  try {
+    var result = await supabaseClient.rpc("add_cash_register_movement", {
+      p_session_id: session.id, p_movement_kind: kind, p_amount: amount, p_reason: reason, p_actor_name: getAzulCurrentUserName()
+    });
+    if (result.error) throw result.error;
+    logAzulAction("cash:movement", "cash_register", "success", { movement_kind: kind, amount: amount, reason: reason });
+    toast("Movimento de caixa registado.", "success");
+    await loadCashRegisterPanel();
+  } catch (e) {
+    toast("Erro no movimento de caixa: " + (e.message || e), "error");
+  } finally {
+    cashRegisterActionInProgress = false;
+  }
+}
+
+async function closeCashRegister(sessionId) {
+  if (!requireAzulAction("cash:manage", "fechar caixa") || cashRegisterActionInProgress) return;
+  var amount = Number((document.getElementById("cashCountedAmount") || {}).value);
+  var note = String((document.getElementById("cashClosingNote") || {}).value || "").trim();
+  if (!isFinite(amount) || amount < 0) { toast("Indique o dinheiro realmente contado.", "error"); return; }
+  cashRegisterActionInProgress = true;
+  var btn = document.getElementById("cashCloseBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "A fechar..."; }
+  cashRegisterCloseProgressTimers = [
+    setTimeout(function() {
+      if (cashRegisterActionInProgress && btn && document.body.contains(btn)) btn.textContent = "A confirmar fecho...";
+    }, 900),
+    setTimeout(function() {
+      if (cashRegisterActionInProgress && btn && document.body.contains(btn)) btn.textContent = "A verificar vendas em curso...";
+    }, 3500)
+  ];
+  try {
+    var result = await supabaseClient.rpc("close_cash_register", {
+      p_session_id: sessionId, p_counted_amount: amount, p_closing_note: note || null, p_actor_name: getAzulCurrentUserName()
+    });
+    if (result.error) throw result.error;
+    var session = Array.isArray(result.data) ? result.data[0] : result.data;
+    logAzulAction("cash:close", "cash_register", "success", { counted_amount: amount, difference_amount: (session && session.difference_amount) || 0 });
+    var difference = Number((session && session.difference_amount) || 0);
+    toast(difference === 0 ? "Caixa fechada e equilibrada." : "Caixa fechada com desvio. Aguarda verificacao do responsavel.", difference === 0 ? "success" : "error");
+    await loadCashRegisterPanel();
+    if (canSuperviseCashRegister()) loadCashRegisterHistory();
+  } catch (e) {
+    var message = String((e && e.message) || e || "");
+    if (message.indexOf("CAIXA_OCUPADA") >= 0) {
+      toast("Existe uma venda ou movimento ainda em curso. Aguarde alguns segundos e tente novamente.", "error");
+    } else {
+      toast("Erro ao fechar caixa: " + message, "error");
+    }
+  } finally {
+    cashRegisterCloseProgressTimers.forEach(function(timer) { clearTimeout(timer); });
+    cashRegisterCloseProgressTimers = [];
+    cashRegisterActionInProgress = false;
+    if (btn && document.body.contains(btn)) {
+      btn.disabled = false;
+      btn.textContent = "Confirmar contagem e fechar caixa";
+    }
+  }
+}
 
 async function saveTesouraria() {
   var data = {
@@ -17808,6 +18733,805 @@ function renderMobileAccountingJournal(rows) {
       '</div>' +
     '</div>';
   }).join('');
+}
+
+var azulFiscalSnapshot = null;
+
+function fiscalElement(id) {
+  return document.getElementById(id);
+}
+
+function fiscalSetText(id, value) {
+  var el = fiscalElement(id);
+  if (el) el.textContent = value;
+}
+
+function getFiscalSelectedMonth() {
+  var input = fiscalElement("fiscal-month");
+  var value = input && input.value;
+  if (/^\d{4}-\d{2}$/.test(value || "")) return value;
+
+  var today = new Date();
+  var fallback = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0");
+  if (input) input.value = fallback;
+  return fallback;
+}
+
+function getFiscalMonthBounds(month) {
+  var parts = String(month || "").split("-");
+  var year = Number(parts[0]);
+  var index = Number(parts[1]) - 1;
+  var lastDay = new Date(year, index + 1, 0).getDate();
+  return {
+    monthDate: month + "-01",
+    from: month + "-01",
+    to: month + "-" + String(lastDay).padStart(2, "0")
+  };
+}
+
+function getFiscalVatAmount(amount, rate, pricesIncludeVat) {
+  amount = Number(amount) || 0;
+  rate = Number(rate) || 0;
+  if (!rate) return 0;
+  return pricesIncludeVat ? amount * rate / (100 + rate) : amount * rate / 100;
+}
+
+function isFiscalSchemaUnavailable(error) {
+  var message = String((error && (error.message || error.details || error.code)) || "").toLowerCase();
+  return message.indexOf("fiscal_profiles") >= 0 || message.indexOf("fiscal_periods") >= 0 || message.indexOf("fiscal_documents") >= 0 || message.indexOf("pgrst205") >= 0;
+}
+
+function readFiscalProfileFromForm() {
+  return {
+    legal_name: (fiscalElement("fiscal-legal-name") || {}).value || "",
+    nif: (fiscalElement("fiscal-nif") || {}).value || "",
+    fiscal_address: (fiscalElement("fiscal-address") || {}).value || "",
+    tax_regime: (fiscalElement("fiscal-regime") || {}).value || "geral",
+    vat_rate: Math.max(0, Math.min(100, Number((fiscalElement("fiscal-vat-rate") || {}).value) || 0)),
+    prices_include_vat: !!((fiscalElement("fiscal-price-includes-vat") || {}).checked),
+    iva_due_day: Number((fiscalElement("fiscal-due-day") || {}).value) || null
+  };
+}
+
+function fillFiscalProfile(profile) {
+  profile = profile || {};
+  var fields = {
+    "fiscal-legal-name": profile.legal_name || "",
+    "fiscal-nif": profile.nif || "",
+    "fiscal-address": profile.fiscal_address || "",
+    "fiscal-regime": profile.tax_regime || "geral",
+    "fiscal-vat-rate": profile.vat_rate != null ? profile.vat_rate : 14,
+    "fiscal-due-day": profile.iva_due_day || ""
+  };
+
+  Object.keys(fields).forEach(function(id) {
+    var el = fiscalElement(id);
+    if (el) el.value = fields[id];
+  });
+
+  var priceMode = fiscalElement("fiscal-price-includes-vat");
+  if (priceMode) priceMode.checked = profile.prices_include_vat !== false;
+}
+
+function renderFiscalChecklist(profile, metrics, period) {
+  var list = fiscalElement("fiscal-checklist");
+  if (!list) return;
+
+  var rows = [];
+  if (!profile.nif) rows.push({ kind: "warning", title: "Adicionar NIF", text: "Preencha o NIF antes de preparar documentos fiscais." });
+  if (!profile.legal_name) rows.push({ kind: "warning", title: "Completar razao social", text: "Use o nome legal que aparece nos documentos da empresa." });
+  if (!profile.iva_due_day) rows.push({ kind: "info", title: "Definir lembrete", text: "Escolha o dia do mes para Azul lembrar a verificacao fiscal." });
+  if (!metrics.sales) rows.push({ kind: "info", title: "Sem vendas no periodo", text: "Nao foram encontradas vendas neste mes." });
+  if (metrics.deductibleBase > 0) rows.push({ kind: "success", title: "Validar documentos de compra", text: "Confirme quais compras e despesas possuem factura valida para deducao." });
+  if (period && (period.status === "declared" || period.status === "paid")) rows.push({ kind: "success", title: "Periodo marcado como declarado", text: "Mantenha o comprovativo da declaracao guardado na empresa." });
+  if (!rows.length) rows.push({ kind: "success", title: "Periodo pronto para revisao", text: "Confira os documentos e guarde a preparacao antes de declarar." });
+
+  list.innerHTML = rows.map(function(row) {
+    return '<div class="fiscal-check fiscal-check-' + row.kind + '">' +
+      '<strong>' + escapeDespesaHtml(row.title) + '</strong>' +
+      '<span>' + escapeDespesaHtml(row.text) + '</span>' +
+    '</div>';
+  }).join("");
+}
+
+function renderFiscalHistory(rows) {
+  var container = fiscalElement("fiscal-history");
+  if (!container) return;
+  rows = rows || [];
+  if (!rows.length) {
+    container.innerHTML = '<div class="empty">Ainda sem periodos preparados.</div>';
+    return;
+  }
+
+  var labels = { draft: "Rascunho", prepared: "Preparado", declared: "Declarado", paid: "Pago" };
+  container.innerHTML = rows.map(function(row) {
+    return '<div class="fiscal-history-row">' +
+      '<div><strong>' + escapeDespesaHtml(String(row.period_month || "").slice(0, 7)) + '</strong><small>' + escapeDespesaHtml(labels[row.status] || row.status || "Rascunho") + '</small></div>' +
+      '<div><span>Saldo IVA</span><b class="' + ((Number(row.vat_balance) || 0) > 0 ? "fiscal-amount-due" : "fiscal-amount-credit") + '">' + fmt(row.vat_balance || 0) + '</b></div>' +
+    '</div>';
+  }).join("");
+}
+
+function renderFiscalDocuments(documents, pendingSales) {
+  var documentContainer = fiscalElement("fiscal-documents");
+  var pendingContainer = fiscalElement("fiscal-pending-sales");
+  documents = documents || [];
+  pendingSales = pendingSales || [];
+
+  if (documentContainer) {
+    if (!documents.length) {
+      documentContainer.innerHTML = '<div class="empty">Ainda sem documentos emitidos.</div>';
+    } else {
+      var typeLabels = { invoice: "Factura", invoice_receipt: "Factura recibo", receipt: "Recibo", proforma: "Proforma", credit_note: "Nota de credito", debit_note: "Nota de debito" };
+      documentContainer.innerHTML = documents.map(function(row) {
+        return '<div class="fiscal-history-row">' +
+          '<div><strong>' + escapeDespesaHtml(row.document_number || "Sem numero") + '</strong><small>' + escapeDespesaHtml(typeLabels[row.document_type] || row.document_type || "Documento") + ' - ' + escapeDespesaHtml(String(row.operation_date || "").slice(0, 10)) + '</small></div>' +
+          '<div><span>Total</span><b>' + fmt((row.totals_snapshot || {}).total || 0) + '</b></div>' +
+        '</div>';
+      }).join("");
+    }
+  }
+
+  if (!pendingContainer) return;
+  if (!pendingSales.length) {
+    pendingContainer.innerHTML = '<div class="empty">Nenhuma venda pendente neste periodo.</div>';
+    return;
+  }
+
+  var canIssue = canRunAzulAction("fiscal:manage");
+  pendingContainer.innerHTML = pendingSales.map(function(row) {
+    var action = canIssue
+      ? '<div class="fiscal-document-detail-actions"><button class="filter-btn fiscal-document-action" type="button" onclick="issueSaleFiscalDocument(\'' + escapeDespesaHtml(String(row.id || "")) + '\', \'invoice\')">Factura</button><button class="filter-btn fiscal-document-action" type="button" onclick="issueSaleFiscalDocument(\'' + escapeDespesaHtml(String(row.id || "")) + '\', \'invoice_receipt\')">Factura-recibo</button></div>'
+      : '<small>Sem permissao para emitir</small>';
+    return '<div class="fiscal-history-row">' +
+      '<div><strong>' + escapeDespesaHtml(row.receipt_no || "Venda sem numero") + '</strong><small>' + escapeDespesaHtml(row.client_name || "Consumidor final") + ' - ' + escapeDespesaHtml(String(row.sale_date || "").slice(0, 10)) + '</small>' + action + '</div>' +
+      '<div><span>Total</span><b>' + fmt(row.total || 0) + '</b></div>' +
+    '</div>';
+  }).join("");
+}
+
+async function loadFiscalDocuments() {
+  var organizationId = getAzulOrganizationId();
+  if (!organizationId || !supabaseClient) return;
+
+  var documentContainer = fiscalElement("fiscal-documents");
+  var pendingContainer = fiscalElement("fiscal-pending-sales");
+  if (documentContainer) documentContainer.innerHTML = '<div class="empty">A carregar...</div>';
+  if (pendingContainer) pendingContainer.innerHTML = '<div class="empty">A carregar...</div>';
+
+  try {
+    var bounds = getFiscalMonthBounds(getFiscalSelectedMonth());
+    var salesResult = await supabaseClient
+      .from("sales")
+      .select("id,receipt_no,sale_date,client_name,total")
+      .eq("organization_id", organizationId)
+      .gte("sale_date", bounds.from)
+      .lte("sale_date", bounds.to)
+      .order("sale_date", { ascending: false })
+      .limit(50);
+    if (salesResult.error) throw salesResult.error;
+
+    var documentsResult = await supabaseClient
+      .from("fiscal_documents")
+      .select("id,sale_id,document_type,document_number,operation_date,totals_snapshot")
+      .eq("organization_id", organizationId)
+      .order("issued_at", { ascending: false })
+      .limit(10);
+    if (documentsResult.error) throw documentsResult.error;
+
+    var saleIds = (salesResult.data || []).map(function(row) { return row.id; });
+    var issuedSales = new Set();
+    if (saleIds.length) {
+      var issuedResult = await supabaseClient
+        .from("fiscal_documents")
+        .select("sale_id")
+        .eq("organization_id", organizationId)
+        .eq("document_type", "invoice")
+        .in("sale_id", saleIds);
+      if (issuedResult.error) throw issuedResult.error;
+      issuedSales = new Set((issuedResult.data || []).filter(function(row) { return row.sale_id; }).map(function(row) { return String(row.sale_id); }));
+    }
+    var pendingSales = (salesResult.data || []).filter(function(row) { return !issuedSales.has(String(row.id)); });
+    renderFiscalDocuments(documentsResult.data || [], pendingSales);
+  } catch (e) {
+    console.error("Erro ao carregar documentos fiscais:", e);
+    if (documentContainer) documentContainer.innerHTML = '<div class="empty">Nao foi possivel carregar os documentos.</div>';
+    if (pendingContainer) pendingContainer.innerHTML = '<div class="empty">Nao foi possivel carregar as vendas.</div>';
+    if (!isFiscalSchemaUnavailable(e)) toast("Erro nos documentos fiscais: " + (e.message || e), "error");
+  }
+}
+
+async function issueFiscalInvoice(saleId) {
+  return issueSaleFiscalDocument(saleId, "invoice");
+}
+
+async function issueSaleFiscalDocument(saleId, documentType) {
+  if (!canRunAzulAction("fiscal:manage")) {
+    toast("Sem permissao para emitir documentos fiscais.", "error");
+    return;
+  }
+  var label = documentType === "invoice_receipt" ? "factura-recibo" : "factura";
+  if (!saleId || !confirm("Emitir " + label + " para esta venda? O documento nao podera ser alterado nem apagado.")) return;
+
+  try {
+    var result = await supabaseClient.rpc("issue_sale_fiscal_document", { p_sale_id: saleId, p_document_type: documentType });
+    if (result.error) throw result.error;
+    var documentRow = (result.data || [])[0] || {};
+    toast(label.charAt(0).toUpperCase() + label.slice(1) + " emitida: " + (documentRow.document_number || "documento fiscal"), "success");
+    await loadFiscalDocuments();
+    await loadFiscalDocumentRegister();
+  } catch (e) {
+    console.error("Erro ao emitir documento fiscal:", e);
+    toast(isFiscalSchemaUnavailable(e) ? "Execute primeiro as migracoes fiscais no Supabase." : "Nao foi possivel emitir o documento: " + (e.message || e), "error");
+  }
+}
+
+var azulFiscalDocuments = [];
+var azulSelectedFiscalDocumentId = null;
+
+function fiscalDocumentTypeLabel(type) {
+  return { invoice: "Factura", invoice_receipt: "Factura recibo", receipt: "Recibo", proforma: "Proforma", credit_note: "Nota de credito", debit_note: "Nota de debito" }[type] || "Documento";
+}
+
+function filterFiscalDocuments() {
+  var search = String((fiscalElement("fiscal-document-search") || {}).value || "").trim().toLowerCase();
+  var type = String((fiscalElement("fiscal-document-type") || {}).value || "");
+  var from = String((fiscalElement("fiscal-document-from") || {}).value || "");
+  var to = String((fiscalElement("fiscal-document-to") || {}).value || "");
+  var filtered = azulFiscalDocuments.filter(function(row) {
+    var customer = row.customer_snapshot || {};
+    var issuer = row.issuer_snapshot || {};
+    var haystack = [row.document_number, customer.name, customer.nif, issuer.nif, row.reason].join(" ").toLowerCase();
+    var date = String(row.operation_date || "").slice(0, 10);
+    return (!search || haystack.indexOf(search) >= 0) &&
+      (!type || row.document_type === type) &&
+      (!from || date >= from) &&
+      (!to || date <= to);
+  });
+  renderFiscalDocumentRegister(filtered);
+}
+
+function renderFiscalDocumentRegister(rows) {
+  var container = fiscalElement("fiscal-document-register");
+  var count = fiscalElement("fiscal-document-count");
+  if (count) count.textContent = (rows || []).length + " documento(s)";
+  if (!container) return;
+  if (!rows || !rows.length) {
+    container.innerHTML = '<div class="empty">Nenhum documento encontrado com estes filtros.</div>';
+    return;
+  }
+
+  container.innerHTML = rows.map(function(row) {
+    var customer = row.customer_snapshot || {};
+    var active = String(row.id) === String(azulSelectedFiscalDocumentId) ? " active" : "";
+    var signature = row.signature_status === "signed" ? "Assinado" : "Assinatura pendente";
+    return '<button class="fiscal-document-row' + active + '" type="button" onclick="selectFiscalDocument(\'' + escapeDespesaHtml(String(row.id || "")) + '\')">' +
+      '<div><strong>' + escapeDespesaHtml(row.document_number || "Sem numero") + '</strong><small>' + escapeDespesaHtml(fiscalDocumentTypeLabel(row.document_type)) + ' - ' + escapeDespesaHtml(String(row.operation_date || "").slice(0, 10)) + '</small></div>' +
+      '<div><strong>' + escapeDespesaHtml(customer.name || "Consumidor final") + '</strong><small>' + escapeDespesaHtml(customer.nif || "Sem NIF do cliente") + '</small></div>' +
+      '<div class="fiscal-document-total"><strong>' + fmt((row.totals_snapshot || {}).total || 0) + '</strong><small>' + signature + '</small></div>' +
+    '</button>';
+  }).join("");
+}
+
+function selectFiscalDocument(documentId) {
+  azulSelectedFiscalDocumentId = documentId;
+  filterFiscalDocuments();
+  renderFiscalDocumentDetail();
+}
+
+function renderFiscalDocumentDetail() {
+  var container = fiscalElement("fiscal-document-detail");
+  if (!container) return;
+  var row = azulFiscalDocuments.find(function(item) { return String(item.id) === String(azulSelectedFiscalDocumentId); });
+  if (!row) {
+    container.innerHTML = '<div class="empty">Seleciona um documento para ver os detalhes.</div>';
+    return;
+  }
+
+  var issuer = row.issuer_snapshot || {};
+  var customer = row.customer_snapshot || {};
+  var totals = row.totals_snapshot || {};
+  var tax = row.tax_summary || {};
+  var lines = Array.isArray(row.lines_snapshot) ? row.lines_snapshot : [];
+  var source = row.source_snapshot || {};
+  var canCorrect = canRunAzulAction("fiscal:manage") && (row.document_type === "invoice" || row.document_type === "invoice_receipt");
+  var canIssueReceipt = canRunAzulAction("fiscal:manage") && row.document_type === "invoice";
+  var correctionButton = canCorrect ? '<button class="filter-btn" type="button" onclick="issueFiscalCreditNote(\'' + escapeDespesaHtml(String(row.id || "")) + '\')">Nota de credito</button>' : "";
+  var receiptButton = canIssueReceipt ? '<button class="filter-btn" type="button" onclick="issueFiscalReceipt(\'' + escapeDespesaHtml(String(row.id || "")) + '\')">Emitir recibo</button>' : "";
+  var sourceLabel = source.sale_receipt_no || source.original_document_number || "-";
+  var linesHtml = lines.length ? lines.map(function(line) {
+    return '<div class="fiscal-document-detail-line"><div><strong>' + escapeDespesaHtml(line.description || "Produto") + '</strong><small>' + Number(line.quantity || 0) + ' ' + escapeDespesaHtml(line.unit || "un") + ' x ' + fmt(line.unit_price || 0) + '</small></div><b>' + fmt(line.total || 0) + '</b></div>';
+  }).join("") : '<div class="empty">Sem linhas registadas.</div>';
+
+  container.innerHTML = '<div class="eyebrow">' + escapeDespesaHtml(fiscalDocumentTypeLabel(row.document_type)) + '</div>' +
+    '<h3>' + escapeDespesaHtml(row.document_number || "Sem numero") + '</h3>' +
+    '<dl>' +
+      '<div><dt>Data da operacao</dt><dd>' + escapeDespesaHtml(String(row.operation_date || "").slice(0, 10)) + '</dd></div>' +
+      '<div><dt>Emitente</dt><dd>' + escapeDespesaHtml(issuer.legal_name || "-") + '</dd></div>' +
+      '<div><dt>NIF emitente</dt><dd>' + escapeDespesaHtml(issuer.nif || "-") + '</dd></div>' +
+      '<div><dt>Cliente</dt><dd>' + escapeDespesaHtml(customer.name || "Consumidor final") + '</dd></div>' +
+      '<div><dt>Documento de origem</dt><dd>' + escapeDespesaHtml(sourceLabel) + '</dd></div>' +
+      '<div><dt>Assinatura SAF-T</dt><dd>' + (row.signature_status === "signed" ? 'Assinada - chave ' + escapeDespesaHtml(String(row.signature_key_version || "")) : 'Pendente de assinatura segura') + '</dd></div>' +
+      '<div><dt>Total</dt><dd><strong>' + fmt(totals.total || 0) + '</strong></dd></div>' +
+      (tax.status === "calculated" ? '<div><dt>IVA</dt><dd>' + fmt(tax.vat_amount || 0) + ' (' + Number(tax.vat_rate || 0) + '%)</dd></div>' : "") +
+      '<div><dt>Total</dt><dd><strong>' + fmt(totals.total || 0) + '</strong></dd></div>' +
+    '</dl>' +
+    (row.reason ? '<div class="fiscal-check fiscal-check-warning"><strong>Motivo</strong><span>' + escapeDespesaHtml(row.reason) + '</span></div>' : "") +
+    '<div class="fiscal-document-detail-lines"><strong>Linhas do documento</strong>' + linesHtml + '</div>' +
+    (row.is_fiscal_document === false ? '<div class="fiscal-check fiscal-check-warning"><strong>Documento comercial</strong><span>Esta proforma nao e documento fiscal e nao altera stock, caixa ou impostos.</span></div>' : "") +
+    '<div class="fiscal-document-detail-actions"><button class="filter-btn" type="button" onclick="printFiscalDocument(\'' + escapeDespesaHtml(String(row.id || "")) + '\')">Imprimir</button>' + receiptButton + correctionButton + '</div>';
+}
+
+async function loadFiscalDocumentRegister() {
+  var organizationId = getAzulOrganizationId();
+  if (!organizationId || !supabaseClient) return;
+  var container = fiscalElement("fiscal-document-register");
+  if (container) container.innerHTML = '<div class="empty">A carregar documentos...</div>';
+  try {
+    var result = await supabaseClient
+      .from("fiscal_documents")
+      .select("id,document_type,document_number,operation_date,issued_at,original_document_id,reason,issuer_snapshot,customer_snapshot,totals_snapshot,lines_snapshot,source_snapshot,document_status,is_fiscal_document,currency_code,tax_summary,payment_snapshot,issue_place,signature_status,signature_key_version")
+      .eq("organization_id", organizationId)
+      .order("issued_at", { ascending: false })
+      .limit(200);
+    if (result.error) throw result.error;
+    azulFiscalDocuments = result.data || [];
+    if (azulSelectedFiscalDocumentId && !azulFiscalDocuments.some(function(row) { return String(row.id) === String(azulSelectedFiscalDocumentId); })) {
+      azulSelectedFiscalDocumentId = null;
+    }
+    filterFiscalDocuments();
+    renderFiscalDocumentDetail();
+  } catch (e) {
+    console.error("Erro ao carregar o registo fiscal:", e);
+    azulFiscalDocuments = [];
+    if (container) container.innerHTML = '<div class="empty">Nao foi possivel carregar os documentos.</div>';
+    fiscalSetText("fiscal-document-count", "Indisponivel");
+    if (!isFiscalSchemaUnavailable(e)) toast("Erro no registo fiscal: " + (e.message || e), "error");
+  }
+}
+
+async function issueFiscalCreditNote(documentId) {
+  if (!canRunAzulAction("fiscal:manage")) {
+    toast("Sem permissao para emitir uma nota de credito.", "error");
+    return;
+  }
+  var reason = prompt("Indique o motivo da nota de credito:");
+  if (reason == null) return;
+  reason = reason.trim();
+  if (!reason) {
+    toast("Indique o motivo da correcao.", "error");
+    return;
+  }
+  if (!confirm("Emitir nota de credito? A factura original continuara no historico.")) return;
+
+  try {
+    var result = await supabaseClient.rpc("issue_fiscal_credit_note", { p_original_document_id: documentId, p_reason: reason });
+    if (result.error) throw result.error;
+    var credit = (result.data || [])[0] || {};
+    toast("Nota de credito emitida: " + (credit.document_number || "documento fiscal"), "success");
+    azulSelectedFiscalDocumentId = credit.document_id || null;
+    await loadFiscalDocumentRegister();
+    await loadFiscalDocuments();
+  } catch (e) {
+    console.error("Erro ao emitir nota de credito:", e);
+    toast("Nao foi possivel emitir a nota de credito: " + (e.message || e), "error");
+  }
+}
+
+async function issueFiscalReceipt(documentId) {
+  if (!canRunAzulAction("fiscal:manage")) {
+    toast("Sem permissao para emitir recibo.", "error");
+    return;
+  }
+  if (!confirm("Confirma que o pagamento desta factura foi recebido?")) return;
+  try {
+    var result = await supabaseClient.rpc("issue_fiscal_receipt", { p_original_document_id: documentId });
+    if (result.error) throw result.error;
+    var receipt = (result.data || [])[0] || {};
+    toast("Recibo emitido: " + (receipt.document_number || "documento"), "success");
+    azulSelectedFiscalDocumentId = receipt.document_id || null;
+    await loadFiscalDocumentRegister();
+  } catch (e) {
+    console.error("Erro ao emitir recibo:", e);
+    toast("Nao foi possivel emitir o recibo: " + (e.message || e), "error");
+  }
+}
+
+async function createFiscalProforma() {
+  if (!canRunAzulAction("fiscal:manage")) {
+    toast("Sem permissao para criar proforma.", "error");
+    return;
+  }
+  var value = function(id) { return String((fiscalElement(id) || {}).value || "").trim(); };
+  var customerName = value("proforma-client-name");
+  var description = value("proforma-description");
+  var quantity = Number(value("proforma-quantity"));
+  var unitPrice = Number(value("proforma-price"));
+  if (!customerName || !description || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+    toast("Preencha cliente, descricao, quantidade e preco da proforma.", "error");
+    return;
+  }
+  try {
+    var result = await supabaseClient.rpc("issue_proforma", {
+      p_organization_id: getAzulOrganizationId(),
+      p_customer_name: customerName,
+      p_customer_nif: value("proforma-client-nif"),
+      p_lines: [{ description: description, quantity: quantity, unit: value("proforma-unit") || "un", unit_price: unitPrice }],
+      p_note: value("proforma-note") || null
+    });
+    if (result.error) throw result.error;
+    var proforma = (result.data || [])[0] || {};
+    toast("Proforma criada: " + (proforma.document_number || "documento"), "success");
+    azulSelectedFiscalDocumentId = proforma.document_id || null;
+    ["proforma-client-name", "proforma-client-nif", "proforma-description", "proforma-price", "proforma-note"].forEach(function(id) {
+      var field = fiscalElement(id); if (field) field.value = "";
+    });
+    await loadFiscalDocumentRegister();
+  } catch (e) {
+    console.error("Erro ao criar proforma:", e);
+    toast("Nao foi possivel criar a proforma: " + (e.message || e), "error");
+  }
+}
+
+function printFiscalDocument(documentId) {
+  var row = azulFiscalDocuments.find(function(item) { return String(item.id) === String(documentId); });
+  if (!row) return;
+  var issuer = row.issuer_snapshot || {};
+  var customer = row.customer_snapshot || {};
+  var totals = row.totals_snapshot || {};
+  var tax = row.tax_summary || {};
+  var lines = Array.isArray(row.lines_snapshot) ? row.lines_snapshot : [];
+  var popup = window.open("", "_blank", "width=760,height=900");
+  if (!popup) {
+    toast("Permita pop-ups para imprimir o documento.", "error");
+    return;
+  }
+  var lineRows = lines.map(function(line) {
+    return '<tr><td>' + escapeDespesaHtml(line.description || "Produto") + '</td><td>' + Number(line.quantity || 0) + ' ' + escapeDespesaHtml(line.unit || "un") + '</td><td>' + fmt(line.unit_price || 0) + '</td><td>' + fmt(line.total || 0) + '</td></tr>';
+  }).join("");
+  var notice = row.is_fiscal_document === false ? 'NAO E DOCUMENTO FISCAL' : (row.document_type === 'receipt' ? 'COMPROVATIVO DE PAGAMENTO' : 'DOCUMENTO FISCAL');
+  var taxRows = tax.status === 'calculated'
+    ? '<div class="summary"><span>Base tributavel</span><b>' + fmt(tax.taxable_amount || 0) + '</b><span>IVA (' + Number(tax.vat_rate || 0) + '%)</span><b>' + fmt(tax.vat_amount || 0) + '</b></div>'
+    : '';
+  popup.document.write('<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>' + escapeDespesaHtml(row.document_number || "Documento fiscal") + '</title><style>body{font-family:Arial,sans-serif;color:#111;margin:36px;max-width:700px}h1{margin:0 0 6px;font-size:24px}.muted{color:#555}.notice{border:1px solid #111;display:inline-block;font-size:12px;font-weight:700;margin:12px 0;padding:5px 8px}.summary{display:grid;gap:6px;grid-template-columns:1fr auto;margin-top:18px}.summary span{color:#444}table{border-collapse:collapse;width:100%;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:9px 4px;text-align:left}th:last-child,td:last-child{text-align:right}.total{font-size:20px;font-weight:700;text-align:right;margin-top:20px}.rule{border-top:1px solid #222;margin:20px 0}</style></head><body><h1>' + escapeDespesaHtml(issuer.legal_name || "Empresa") + '</h1><div class="muted">NIF: ' + escapeDespesaHtml(issuer.nif || "-") + '<br>Morada: ' + escapeDespesaHtml(issuer.address || "-") + '</div><div class="rule"></div><h2>' + escapeDespesaHtml(fiscalDocumentTypeLabel(row.document_type)) + ': ' + escapeDespesaHtml(row.document_number || "-") + '</h2><div class="notice">' + notice + '</div><div>Data: ' + escapeDespesaHtml(String(row.operation_date || "").slice(0, 10)) + '<br>Cliente: ' + escapeDespesaHtml(customer.name || "Consumidor final") + (customer.nif ? '<br>NIF cliente: ' + escapeDespesaHtml(customer.nif) : "") + '</div><table><thead><tr><th>Descricao</th><th>Quantidade</th><th>Preco unit.</th><th>Total</th></tr></thead><tbody>' + lineRows + '</tbody></table>' + taxRows + '<div class="total">TOTAL ' + escapeDespesaHtml(row.currency_code || 'AOA') + ': ' + fmt(totals.total || 0) + '</div></body></html>');
+  popup.document.close();
+  popup.focus();
+  setTimeout(function() { popup.print(); }, 250);
+}
+
+function getSaftDefaultPeriod() {
+  var now = new Date();
+  var firstOfCurrentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  var lastOfPreviousMonth = new Date(firstOfCurrentMonth.getTime() - 86400000);
+  var firstOfPreviousMonth = new Date(lastOfPreviousMonth.getFullYear(), lastOfPreviousMonth.getMonth(), 1);
+  return {
+    from: firstOfPreviousMonth.toISOString().slice(0, 10),
+    to: lastOfPreviousMonth.toISOString().slice(0, 10)
+  };
+}
+
+function getSaftPeriodFromForm() {
+  var defaults = getSaftDefaultPeriod();
+  return {
+    from: String((fiscalElement("saft-from") || {}).value || defaults.from),
+    to: String((fiscalElement("saft-to") || {}).value || defaults.to)
+  };
+}
+
+function renderSaftPreflight(result) {
+  var container = fiscalElement("saft-preflight-result");
+  if (!container) return;
+  if (!result) {
+    container.innerHTML = '<div class="empty">Escolha um periodo para verificar a preparacao.</div>';
+    return;
+  }
+  var errors = Array.isArray(result.errors) ? result.errors : [];
+  var ready = result.ready_for_xsd_validation === true;
+  var summary = '<div class="saft-preflight-summary ' + (ready ? 'is-ready' : 'has-errors') + '">' +
+    '<strong>' + (ready ? 'Dados prontos para a validacao XML' : 'Existem dados a corrigir') + '</strong>' +
+    '<span>' + Number(result.document_count || 0) + ' documento(s) fiscal(is) encontrado(s).</span>' +
+    '<small>Estado do esquema: ' + escapeDespesaHtml(result.schema_status || 'AGT_XSD_REQUIRED') + '</small>' +
+    '</div>';
+  var issues = errors.length
+    ? '<div class="saft-issue-list">' + errors.map(function(issue) {
+      return '<div class="fiscal-check fiscal-check-warning"><strong>' + escapeDespesaHtml(issue.code || 'VERIFICAR') + '</strong><span>' + escapeDespesaHtml(issue.message || 'Verifique os dados.') + (issue.count ? ' (' + Number(issue.count) + ')' : '') + '</span></div>';
+    }).join('') + '</div>'
+    : '<div class="fiscal-check fiscal-check-success"><strong>Sem bloqueios encontrados</strong><span>O periodo pode seguir para validacao contra o esquema XML oficial quando este estiver configurado.</span></div>';
+  container.innerHTML = summary + issues;
+}
+
+function renderSaftExportHistory(rows) {
+  var container = fiscalElement("saft-export-history");
+  if (!container) return;
+  if (!rows || !rows.length) {
+    container.innerHTML = '<div class="empty">Ainda nao existem preparacoes SAF-T guardadas.</div>';
+    return;
+  }
+  container.innerHTML = rows.map(function(row) {
+    var issues = Array.isArray(row.validation_errors) ? row.validation_errors.length : 0;
+    var status = row.status === 'validated' ? 'Pronto para XML' : 'Com avisos';
+    return '<div class="saft-history-row">' +
+      '<div><strong>' + escapeDespesaHtml(String(row.period_from || '').slice(0, 10)) + ' a ' + escapeDespesaHtml(String(row.period_to || '').slice(0, 10)) + '</strong>' +
+      '<small>' + Number(row.document_count || 0) + ' documentos - ' + issues + ' aviso(s)</small></div>' +
+      '<span class="saft-history-status ' + (row.status === 'validated' ? 'is-ready' : 'has-errors') + '">' + status + '</span>' +
+      '</div>';
+  }).join('');
+}
+
+async function loadSaftPage() {
+  var organizationId = getAzulOrganizationId();
+  if (!organizationId || !supabaseClient) return;
+  var defaults = getSaftDefaultPeriod();
+  var fromInput = fiscalElement("saft-from");
+  var toInput = fiscalElement("saft-to");
+  if (fromInput && !fromInput.value) fromInput.value = defaults.from;
+  if (toInput && !toInput.value) toInput.value = defaults.to;
+  fiscalSetText("saft-status", "A carregar");
+  try {
+    var history = await supabaseClient
+      .from("saft_exports")
+      .select("id,export_type,period_from,period_to,status,document_count,validation_errors,created_at")
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false })
+      .limit(12);
+    if (history.error) throw history.error;
+    renderSaftExportHistory(history.data || []);
+    fiscalSetText("saft-status", canRunAzulAction("fiscal:manage") ? "Pronto" : "Consulta");
+  } catch (e) {
+    console.error("Erro ao carregar SAF-T:", e);
+    renderSaftExportHistory([]);
+    fiscalSetText("saft-status", "Indisponivel");
+    if (!isFiscalSchemaUnavailable(e)) toast("Erro SAF-T: " + (e.message || e), "error");
+  }
+}
+
+async function prepareSaftBillingExport() {
+  if (!canRunAzulAction("fiscal:manage")) {
+    toast("Sem permissao para preparar o controlo SAF-T.", "error");
+    return;
+  }
+  var organizationId = getAzulOrganizationId();
+  var period = getSaftPeriodFromForm();
+  if (!organizationId || !period.from || !period.to || period.from > period.to) {
+    toast("Indique um periodo SAF-T valido.", "error");
+    return;
+  }
+  var button = fiscalElement("saft-preflight-button");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "A verificar...";
+  }
+  fiscalSetText("saft-status", "A verificar");
+  try {
+    var result = await supabaseClient.rpc("prepare_saft_billing_export", {
+      p_organization_id: organizationId,
+      p_from: period.from,
+      p_to: period.to
+    });
+    if (result.error) throw result.error;
+    renderSaftPreflight(result.data || {});
+    fiscalSetText("saft-status", result.data && result.data.ready_for_xsd_validation ? "Pronto para XML" : "Com avisos");
+    toast(result.data && result.data.ready_for_xsd_validation ? "Controlo SAF-T concluido sem bloqueios." : "Controlo SAF-T concluido. Corrija os avisos antes da exportacao XML.", result.data && result.data.ready_for_xsd_validation ? "success" : "error");
+    await loadSaftPage();
+  } catch (e) {
+    console.error("Erro no controlo SAF-T:", e);
+    fiscalSetText("saft-status", "Erro");
+    toast(isFiscalSchemaUnavailable(e) ? "Execute primeiro a migracao SAF-T no Supabase." : "Nao foi possivel preparar o SAF-T: " + (e.message || e), "error");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Preparar controlo SAF-T";
+    }
+  }
+}
+
+async function downloadSaftXml() {
+  if (!canRunAzulAction("fiscal:manage")) {
+    toast("Sem permissao para gerar ficheiros SAF-T.", "error");
+    return;
+  }
+  if (!supabaseClient || !supabaseClient.functions) {
+    toast("Servico SAF-T indisponivel. Confirme a configuracao Supabase.", "error");
+    return;
+  }
+  var organizationId = getAzulOrganizationId();
+  var period = getSaftPeriodFromForm();
+  var exportType = String((fiscalElement("saft-export-type") || {}).value || "billing");
+  if (!organizationId || !period.from || !period.to || period.from > period.to) {
+    toast("Indique um periodo SAF-T valido.", "error");
+    return;
+  }
+  var button = fiscalElement("saft-download-button");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "A gerar XML...";
+  }
+  fiscalSetText("saft-status", "A gerar XML");
+  try {
+    var sessionResult = await supabaseClient.auth.getSession();
+    var accessToken = sessionResult && sessionResult.data && sessionResult.data.session
+      ? sessionResult.data.session.access_token
+      : "";
+    if (!accessToken) throw new Error("UNAUTHENTICATED");
+    var response = await fetch(SUPABASE_URL + "/functions/v1/saft-export", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": "Bearer " + accessToken
+      },
+      body: JSON.stringify({
+        organization_id: organizationId,
+        export_type: exportType,
+        period_from: period.from,
+        period_to: period.to
+      })
+    });
+    if (!response.ok) {
+      var detail = await response.json().catch(function() { return null; });
+      throw new Error((detail && detail.error) || "EXPORT_FAILED");
+    }
+    var blob = await response.blob();
+    var fileName = "SAFT-AO-" + exportType + "-" + period.from + "-" + period.to + ".xml";
+    var anchor = document.createElement("a");
+    anchor.href = URL.createObjectURL(blob);
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(anchor.href);
+    fiscalSetText("saft-status", "XML baixado");
+    toast("Ficheiro XML tecnico gerado. Valide-o antes de qualquer submissao AGT.", "success");
+    await loadSaftPage();
+  } catch (e) {
+    console.error("Erro ao gerar XML SAF-T:", e);
+    var message = e && e.message ? e.message : String(e || "");
+    fiscalSetText("saft-status", "Erro de exportacao");
+    if (message.indexOf("SAFT_SIGNING_NOT_CONFIGURED") >= 0) {
+      toast("A chave privada SAF-T ainda nao esta configurada no servidor seguro.", "error");
+    } else if (message.indexOf("UNAUTHENTICATED") >= 0) {
+      toast("A sua sessao terminou. Entre novamente e tente gerar o XML.", "error");
+    } else if (message.indexOf("PREFLIGHT_FAILED") >= 0) {
+      toast("Corrija primeiro os avisos do controlo SAF-T.", "error");
+    } else {
+      toast("Nao foi possivel gerar o XML SAF-T: " + message, "error");
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Baixar XML técnico";
+    }
+  }
+}
+
+async function getFiscalMetrics(organizationId, bounds, profile) {
+  var summaryResult = await supabaseClient.rpc("get_azul_period_summary", {
+    p_organization_id: organizationId,
+    p_from: bounds.from,
+    p_to: bounds.to
+  });
+
+  if (summaryResult.error) throw summaryResult.error;
+  var summary = (summaryResult.data || [])[0] || {};
+  var sales = Number(summary.sales_total) || 0;
+  var purchases = Number(summary.purchases_total) || 0;
+  var expenses = Number(summary.expenses_total) || 0;
+  var deductibleBase = purchases + expenses;
+  var rate = Number(profile.vat_rate) || 0;
+  var includesVat = profile.prices_include_vat !== false;
+  var vatCollected = getFiscalVatAmount(sales, rate, includesVat);
+  var vatDeductible = getFiscalVatAmount(deductibleBase, rate, includesVat);
+
+  return {
+    sales: sales,
+    purchases: purchases,
+    expenses: expenses,
+    deductibleBase: deductibleBase,
+    vatCollected: vatCollected,
+    vatDeductible: vatDeductible,
+    vatBalance: vatCollected - vatDeductible
+  };
+}
+
+function renderFiscalMetrics(metrics) {
+  fiscalSetText("fiscal-sales", fmt(metrics.sales));
+  fiscalSetText("fiscal-vat-output", fmt(metrics.vatCollected));
+  fiscalSetText("fiscal-vat-input", fmt(metrics.vatDeductible));
+  fiscalSetText("fiscal-vat-balance", fmt(Math.abs(metrics.vatBalance)));
+  fiscalSetText("fiscal-vat-label", metrics.vatBalance > 0 ? "Estimativa a pagar" : metrics.vatBalance < 0 ? "Credito estimado" : "Sem saldo estimado");
+}
+
+async function loadFiscalidade() {
+  var month = getFiscalSelectedMonth();
+  var bounds = getFiscalMonthBounds(month);
+  var organizationId = getAzulOrganizationId();
+  if (!organizationId || !supabaseClient) return;
+
+  fiscalSetText("fiscal-health", "A calcular");
+  try {
+    var profileResult = await supabaseClient.from("fiscal_profiles").select("*").eq("organization_id", organizationId).maybeSingle();
+    if (profileResult.error) throw profileResult.error;
+    var profile = profileResult.data || { vat_rate: 14, prices_include_vat: true, tax_regime: "geral" };
+    fillFiscalProfile(profile);
+
+    var metrics = await getFiscalMetrics(organizationId, bounds, profile);
+    var periodResult = await supabaseClient.from("fiscal_periods").select("*").eq("organization_id", organizationId).eq("period_month", bounds.monthDate).maybeSingle();
+    if (periodResult.error) throw periodResult.error;
+    var historyResult = await supabaseClient.from("fiscal_periods").select("period_month,status,vat_balance").eq("organization_id", organizationId).order("period_month", { ascending: false }).limit(6);
+    if (historyResult.error) throw historyResult.error;
+
+    azulFiscalSnapshot = { organizationId: organizationId, bounds: bounds, profile: profile, metrics: metrics, period: periodResult.data || null };
+    renderFiscalMetrics(metrics);
+    renderFiscalChecklist(profile, metrics, periodResult.data);
+    renderFiscalHistory(historyResult.data || []);
+    await loadFiscalDocuments();
+    fiscalSetText("fiscal-health", profile.nif && profile.legal_name ? "Perfil completo" : "Perfil incompleto");
+  } catch (e) {
+    console.error("Erro fiscalidade:", e);
+    fiscalSetText("fiscal-health", "Configuracao pendente");
+    if (isFiscalSchemaUnavailable(e)) {
+      toast("Modulo fiscal pendente: execute a nova migracao no Supabase.", "error");
+      return;
+    }
+    toast("Erro fiscalidade: " + (e.message || e), "error");
+  }
+}
+
+async function saveFiscalProfile() {
+  if (!canRunAzulAction("fiscal:manage")) {
+    toast("Sem permissao para alterar o perfil fiscal.", "error");
+    return;
+  }
+  var organizationId = getAzulOrganizationId();
+  if (!organizationId) return;
+  var profile = readFiscalProfileFromForm();
+  if (profile.nif && !/^[0-9A-Za-z-]{6,20}$/.test(profile.nif.trim())) {
+    toast("Confirme o formato do NIF antes de guardar.", "error");
+    return;
+  }
+  try {
+    var result = await supabaseClient.from("fiscal_profiles").upsert(Object.assign({ organization_id: organizationId, updated_at: new Date().toISOString() }, profile), { onConflict: "organization_id" });
+    if (result.error) throw result.error;
+    toast("Perfil fiscal guardado.", "success");
+    await loadFiscalidade();
+  } catch (e) {
+    console.error("Erro ao guardar perfil fiscal:", e);
+    toast(isFiscalSchemaUnavailable(e) ? "Execute primeiro a migracao de fiscalidade no Supabase." : "Erro ao guardar perfil fiscal: " + (e.message || e), "error");
+  }
+}
+
+async function saveFiscalPeriod(status) {
+  if (!azulFiscalSnapshot) {
+    await loadFiscalidade();
+    return;
+  }
+  var snapshot = azulFiscalSnapshot;
+  try {
+    var userResult = await supabaseClient.auth.getUser();
+    var userId = userResult && userResult.data && userResult.data.user ? userResult.data.user.id : null;
+    var now = new Date().toISOString();
+    var record = {
+      organization_id: snapshot.organizationId,
+      period_month: snapshot.bounds.monthDate,
+      status: status,
+      taxable_sales: snapshot.metrics.sales,
+      deductible_purchases: snapshot.metrics.deductibleBase,
+      vat_collected: snapshot.metrics.vatCollected,
+      vat_deductible: snapshot.metrics.vatDeductible,
+      vat_balance: snapshot.metrics.vatBalance,
+      prepared_by: userId,
+      prepared_at: now,
+      updated_at: now
+    };
+    if (status === "declared") record.declared_at = now;
+    var result = await supabaseClient.from("fiscal_periods").upsert(record, { onConflict: "organization_id,period_month" });
+    if (result.error) throw result.error;
+    toast(status === "declared" ? "Periodo marcado como declarado. Guarde o comprovativo da AGT." : "Preparacao fiscal guardada.", "success");
+    await loadFiscalidade();
+  } catch (e) {
+    console.error("Erro ao guardar periodo fiscal:", e);
+    toast(isFiscalSchemaUnavailable(e) ? "Execute primeiro a migracao de fiscalidade no Supabase." : "Erro ao guardar periodo: " + (e.message || e), "error");
+  }
 }
 
 async function loadContabilidade() {
@@ -18516,7 +20240,7 @@ async function renderClientDatalist() {
       return '<option value="' + escapeDespesaHtml(name) + '"></option>';
     }).join("");
 
-    document.querySelectorAll("#list-client").forEach(function(list) {
+    document.querySelectorAll("#list-client, #sale-client-list").forEach(function(list) {
       list.innerHTML = html;
     });
   } catch (e) {
@@ -18550,6 +20274,7 @@ async function loadClientDetail() {
             '<div>' +
               '<div style="font-family:Playfair Display,serif;font-size:25px;font-weight:800;">' + escapeDespesaHtml(data.name || nom) + '</div>' +
               '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Ficha do cliente</div>' +
+              (normalizeClientNif(data.nif) ? '<div style="font-size:12px;color:var(--muted);margin-top:4px;">NIF: <strong style="color:var(--text);">' + escapeDespesaHtml(normalizeClientNif(data.nif)) + '</strong></div>' : '') +
             '</div>' +
           '</div>' +
 
@@ -21932,6 +23657,7 @@ async function cancelSaleWithCorrection(saleId, reason) {
       organization_id: organizationId,
       receipt_no: receiptNo,
       client_name: sale.client_name || "Anonimo",
+      client_nif: sale.client_nif || null,
       sale_date: correctionToday(),
       sale_type: "Correction",
       total: -Math.abs(Number(sale.total) || 0),
@@ -22531,6 +24257,19 @@ window.loadCorrections = loadCorrections;
 window.loadCorrectionsDebounced = loadCorrectionsDebounced;
 window.confirmCorrectionCancel = confirmCorrectionCancel;
 window.saveTeamMemberRoleStatus = saveTeamMemberRoleStatus;
+window.setCashierAccessCode = setCashierAccessCode;
+window.createTeamAccessInvitation = createTeamAccessInvitation;
+window.generateTeamAccessCode = generateTeamAccessCode;
+window.openCustomRoleEditor = openCustomRoleEditor;
+window.saveCustomRolePermissions = saveCustomRolePermissions;
+window.deleteCustomRole = deleteCustomRole;
+window.filterCashierSupervision = filterCashierSupervision;
+window.showCashierShiftHistory = showCashierShiftHistory;
+window.closeCashierShiftHistory = closeCashierShiftHistory;
+window.loadCashRegisterModule = loadCashRegisterModule;
+window.openCashShiftReview = openCashShiftReview;
+window.closeCashShiftReview = closeCashShiftReview;
+window.submitCashShiftReview = submitCashShiftReview;
 window.rejectTeamMember = rejectTeamMember;
 window.deleteTeamMember = deleteTeamMember;
 window.createCustomRoleFromBase = createCustomRoleFromBase;
@@ -22980,6 +24719,311 @@ function getBaseRoleOptionsForCustomRole() {
   }).join("");
 }
 
+function getCustomRolePermissionGroups() {
+  return Object.keys(AZUL_PERMISSION_CATALOG).filter(function(permission) {
+    return permission !== "*";
+  }).reduce(function(groups, permission) {
+    var meta = AZUL_PERMISSION_CATALOG[permission] || {};
+    var group = meta.group || "Outros";
+    if (!groups[group]) groups[group] = [];
+    groups[group].push(permission);
+    return groups;
+  }, {});
+}
+
+function openCustomRoleEditor(encodedCode) {
+  azulCustomRoleEditorCode = decodeURIComponent(String(encodedCode || ""));
+  renderSettingsTeamCard();
+}
+
+function renderCustomRolePermissionEditor(roleCatalog) {
+  var code = String(azulCustomRoleEditorCode || "");
+  var role = roleCatalog && roleCatalog[code];
+  if (!role || role.isSystem) return "";
+
+  var encodedCode = encodeURIComponent(code);
+  var selected = role.permissions || [];
+  var groups = getCustomRolePermissionGroups();
+  var sections = Object.keys(groups).map(function(group) {
+    var options = groups[group].map(function(permission) {
+      var meta = AZUL_PERMISSION_CATALOG[permission] || {};
+      return '<label class="custom-role-permission-option">' +
+        '<input type="checkbox" data-custom-role-permission="' + escapeDespesaHtml(permission) + '"' + (selected.indexOf(permission) >= 0 ? " checked" : "") + '>' +
+        '<span>' + escapeDespesaHtml(meta.label || permission) + '</span>' +
+      '</label>';
+    }).join("");
+    return '<section class="custom-role-permission-group"><h4>' + escapeDespesaHtml(group) + '</h4><div>' + options + '</div></section>';
+  }).join("");
+
+  return '<div class="custom-role-editor">' +
+    '<div class="custom-role-editor-head"><div><strong>Permissoes: ' + escapeDespesaHtml(role.name || code) + '</strong><span>Escolha exactamente o que este role pode ver e fazer.</span></div>' +
+    '<button type="button" class="ghost" onclick="openCustomRoleEditor(\'\')">Fechar</button></div>' +
+    '<label class="custom-role-name-field"><span>Nome do role</span><input id="custom-role-editor-name" type="text" value="' + escapeDespesaHtml(role.name || "") + '"></label>' +
+    '<div class="custom-role-permission-grid">' + sections + '</div>' +
+    '<div class="custom-role-editor-actions"><button type="button" onclick="saveCustomRolePermissions(\'' + escapeDespesaHtml(encodedCode) + '\')">Guardar permissoes</button>' +
+    '<button type="button" class="danger" onclick="deleteCustomRole(\'' + escapeDespesaHtml(encodedCode) + '\')">Eliminar role</button></div>' +
+  '</div>';
+}
+
+async function saveCustomRolePermissions(encodedCode) {
+  if (!canManageTeamRoles()) return;
+  var code = decodeURIComponent(String(encodedCode || ""));
+  var role = (azulRoleCatalogCache || {})[code];
+  var nameInput = document.getElementById("custom-role-editor-name");
+  var name = String((nameInput || {}).value || "").trim();
+  var permissions = Array.prototype.slice.call(document.querySelectorAll("[data-custom-role-permission]:checked"))
+    .map(function(input) { return input.getAttribute("data-custom-role-permission"); });
+
+  if (!role || role.isSystem || !name) {
+    toast("Role personalizado invalido.", "error");
+    return;
+  }
+
+  try {
+    var result = await supabaseClient.rpc("upsert_custom_role", {
+      p_organization_id: getAzulOrganizationId(),
+      p_code: code,
+      p_name: name,
+      p_permissions: permissions
+    });
+    if (result.error) throw result.error;
+    azulRoleCatalogCache = null;
+    await loadAzulRoleCatalog(true);
+    toast("Permissoes do role actualizadas.", "success");
+    await renderSettingsTeamCard();
+  } catch (e) {
+    toast("Erro ao guardar permissoes: " + (e.message || e), "error");
+  }
+}
+
+async function deleteCustomRole(encodedCode) {
+  if (!canManageTeamRoles()) return;
+  var code = decodeURIComponent(String(encodedCode || ""));
+  var role = (azulRoleCatalogCache || {})[code];
+  if (!role || role.isSystem) {
+    toast("Apenas roles personalizados podem ser eliminados.", "error");
+    return;
+  }
+  if (!confirm('Eliminar o role "' + (role.name || code) + '"? Os utilizadores com este role voltam para Utilizador.')) return;
+
+  try {
+    var result = await supabaseClient.rpc("delete_custom_role", {
+      p_organization_id: getAzulOrganizationId(),
+      p_code: code
+    });
+    if (result.error) throw result.error;
+    azulCustomRoleEditorCode = "";
+    azulRoleCatalogCache = null;
+    await loadAzulRoleCatalog(true);
+    toast("Role eliminado. " + (Number(result.data) || 0) + " utilizador(es) foram redefinidos.", "success");
+    await renderSettingsTeamCard();
+  } catch (e) {
+    toast("Erro ao eliminar role: " + (e.message || e), "error");
+  }
+}
+
+function getTeamInviteRoleOptions(roleCatalog) {
+  roleCatalog = roleCatalog || azulRoleCatalogCache || {};
+  var roles = Object.keys(roleCatalog).filter(function(code) {
+    return code !== "owner" && code !== "manager";
+  });
+
+  if (!roles.length) roles = ["cashier", "stock", "accountant", "readonly", "member"];
+
+  return roles.map(function(code) {
+    return '<option value="' + escapeDespesaHtml(code) + '"' + (code === "cashier" ? " selected" : "") + '>' +
+      escapeDespesaHtml(roleCatalog[code] && roleCatalog[code].name || getTeamRoleLabel(code)) + '</option>';
+  }).join("");
+}
+
+function isValidTeamEmail(value) {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value || ""));
+}
+
+function generateTeamAccessCode() {
+  var input = document.getElementById("team-invite-code");
+  if (!input) return;
+
+  var digits = "";
+  if (window.crypto && window.crypto.getRandomValues) {
+    var values = new Uint32Array(8);
+    window.crypto.getRandomValues(values);
+    digits = Array.prototype.map.call(values, function(value) { return String(value % 10); }).join("");
+  } else {
+    for (var i = 0; i < 8; i += 1) digits += String(Math.floor(Math.random() * 10));
+  }
+  input.value = digits;
+  input.focus();
+  input.select();
+}
+
+async function createTeamAccessInvitation() {
+  if (!canManageTeamRoles()) {
+    toast("Sem permissao para convidar utilizadores.", "error");
+    return;
+  }
+
+  var organizationId = getAzulOrganizationId();
+  var name = String((document.getElementById("team-invite-name") || {}).value || "").trim();
+  var phone = String((document.getElementById("team-invite-phone") || {}).value || "").trim();
+  var email = String((document.getElementById("team-invite-email") || {}).value || "").trim().toLowerCase();
+  var role = String((document.getElementById("team-invite-role") || {}).value || "cashier");
+  var code = String((document.getElementById("team-invite-code") || {}).value || "").trim();
+  var button = document.getElementById("team-invite-submit");
+
+  if (!organizationId || !name || !isValidTeamEmail(email) || !/^[0-9]{8}$/.test(code)) {
+    toast("Informe nome, email e um codigo de acesso com 8 algarismos.", "error");
+    return;
+  }
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "A criar acesso...";
+  }
+
+  try {
+    var result = await supabaseClient.rpc("create_team_access_invitation", {
+      p_organization_id: organizationId,
+      p_name: name,
+      p_phone: phone,
+      p_email: email,
+      p_role: role,
+      p_access_code: code
+    });
+    if (result.error) throw result.error;
+
+    ["team-invite-name", "team-invite-phone", "team-invite-email", "team-invite-code"].forEach(function(id) {
+      var input = document.getElementById(id);
+      if (input) input.value = "";
+    });
+    toast("Acesso preparado. Entregue o codigo ao utilizador de forma privada.", "success");
+    await renderSettingsTeamCard();
+  } catch (e) {
+    var message = String(e && e.message ? e.message : e || "");
+    if (message.indexOf("TEAM_MEMBER_ALREADY_ACTIVE") >= 0) message = "Este utilizador ja possui uma conta activa nesta loja.";
+    if (message.indexOf("CODIGO_CONVITE_INVALIDO") >= 0) message = "O codigo de acesso deve ter 8 algarismos.";
+    if (message.indexOf("DADOS_CONVITE_INVALIDOS") >= 0) message = "Verifique o nome e o email do utilizador.";
+    toast("Erro ao preparar acesso: " + message, "error");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Preparar acesso";
+    }
+  }
+}
+
+async function loadCashierSupervision() {
+  try {
+    var result = await supabaseClient.rpc("get_cashier_supervision", {
+      p_organization_id: getAzulOrganizationId()
+    });
+    if (result.error) throw result.error;
+    azulCashierSupervisionRows = result.data || [];
+    return { rows: azulCashierSupervisionRows, error: null };
+  } catch (e) {
+    console.warn("Supervisao de caixas indisponivel:", e);
+    return { rows: [], error: e };
+  }
+}
+
+function getCashierSupervisionState(row) {
+  var accountStatus = String(row.status || "").toLowerCase();
+  if (accountStatus === "pending") return { code: "pending", label: "A aguardar acesso" };
+  if (accountStatus !== "active") return { code: "blocked", label: "Acesso suspenso" };
+  if (row.cash_status === "open") return { code: "open", label: "Caixa aberta" };
+  if (row.session_id) return { code: "closed", label: "Ultima caixa fechada" };
+  return { code: "none", label: "Sem tour registado" };
+}
+
+function renderCashierSupervision(rows, error) {
+  if (error) {
+    return '<div class="cashier-supervision-card"><div class="cashier-supervision-head"><div><span>SUPERVISAO</span><strong>Caissiers</strong></div></div>' +
+      '<div class="cashier-supervision-empty">Aplique a migracao de supervisao para ver o painel de caissiers.</div></div>';
+  }
+
+  var total = rows.length;
+  var open = rows.filter(function(row) { return row.cash_status === "open"; }).length;
+  var pending = rows.filter(function(row) { return String(row.status || "").toLowerCase() === "pending"; }).length;
+  var deviations = rows.filter(function(row) {
+    return row.cash_status === "closed" && Math.abs(Number(row.difference_amount) || 0) > 0.009;
+  }).length;
+  var items = rows.length ? rows.map(function(row) {
+    var state = getCashierSupervisionState(row);
+    var email = String(row.email || "");
+    var encodedEmail = encodeURIComponent(email);
+    var amount = row.cash_status === "closed" ? fmt(row.difference_amount || 0) : "-";
+    var differenceClass = Number(row.difference_amount) === 0 ? "ok" : "alert";
+    return '<tr class="cashier-supervision-row" data-cashier-search="' + escapeDespesaHtml((row.name || "") + " " + email + " " + (row.role || "")) + '" data-cashier-state="' + state.code + '">' +
+      '<td><strong>' + escapeDespesaHtml(row.name || email || "-") + '</strong><small>' + escapeDespesaHtml(email) + '</small></td>' +
+      '<td>' + escapeDespesaHtml(getTeamRoleLabel(row.role || "member")) + '</td>' +
+      '<td><span class="cashier-state ' + state.code + '">' + state.label + '</span></td>' +
+      '<td>' + escapeDespesaHtml(row.opened_at ? formatTeamDate(row.opened_at) : "-") + '</td>' +
+      '<td class="cashier-difference ' + differenceClass + '">' + amount + '</td>' +
+      '<td><button type="button" class="cashier-history-btn"' + (row.session_id ? ' onclick="showCashierShiftHistory(\'' + escapeDespesaHtml(encodedEmail) + '\')"' : ' disabled') + '>Historico</button></td>' +
+    '</tr>';
+  }).join("") : '<tr><td colspan="6" class="cashier-supervision-empty">Ainda nao ha caissiers. Use Adicionar utilizador e escolha um role com acesso a caixa.</td></tr>';
+
+  return '<section class="cashier-supervision-card">' +
+    '<div class="cashier-supervision-head"><div><span>SUPERVISAO</span><strong>Caissiers</strong><small>Veja rapidamente quem esta a trabalhar, quem deixou a caixa aberta e onde existem desvios.</small></div></div>' +
+    '<div class="cashier-supervision-metrics">' +
+      '<div><span>Caissiers</span><strong>' + total + '</strong></div>' +
+      '<div><span>Caixas abertas</span><strong class="blue">' + open + '</strong></div>' +
+      '<div><span>A aguardar acesso</span><strong class="orange">' + pending + '</strong></div>' +
+      '<div><span>Desvios a analisar</span><strong class="red">' + deviations + '</strong></div>' +
+    '</div>' +
+    '<div class="cashier-supervision-filters">' +
+      '<input id="cashier-supervision-search" type="search" placeholder="Pesquisar nome ou email" oninput="filterCashierSupervision()">' +
+      '<select id="cashier-supervision-state" onchange="filterCashierSupervision()"><option value="">Todos os estados</option><option value="open">Caixa aberta</option><option value="closed">Ultima caixa fechada</option><option value="pending">A aguardar acesso</option><option value="blocked">Acesso suspenso</option><option value="none">Sem tour</option></select>' +
+    '</div>' +
+    '<div class="cashier-supervision-table-wrap"><table class="cashier-supervision-table"><thead><tr><th>Caissier</th><th>Role</th><th>Estado</th><th>Ultimo tour</th><th>Ultimo desvio</th><th></th></tr></thead><tbody>' + items + '</tbody></table></div>' +
+  '</section>';
+}
+
+function filterCashierSupervision() {
+  var search = String((document.getElementById("cashier-supervision-search") || {}).value || "").trim().toLowerCase();
+  var state = String((document.getElementById("cashier-supervision-state") || {}).value || "");
+  Array.prototype.slice.call(document.querySelectorAll(".cashier-supervision-row")).forEach(function(row) {
+    var matchesSearch = !search || String(row.getAttribute("data-cashier-search") || "").toLowerCase().indexOf(search) >= 0;
+    var matchesState = !state || row.getAttribute("data-cashier-state") === state;
+    row.hidden = !(matchesSearch && matchesState);
+  });
+}
+
+function closeCashierShiftHistory() {
+  var modal = document.getElementById("cashier-shift-history-modal");
+  if (modal) modal.remove();
+}
+
+async function showCashierShiftHistory(encodedEmail) {
+  var email = decodeURIComponent(String(encodedEmail || ""));
+  closeCashierShiftHistory();
+  var modal = document.createElement("div");
+  modal.id = "cashier-shift-history-modal";
+  modal.className = "cashier-history-modal";
+  modal.innerHTML = '<div class="cashier-history-dialog" role="dialog" aria-modal="true" aria-label="Historico do caissier">' +
+    '<div class="cashier-history-dialog-head"><div><span>HISTORICO DE CAIXA</span><strong>' + escapeDespesaHtml(email) + '</strong></div><button type="button" onclick="closeCashierShiftHistory()" aria-label="Fechar">x</button></div>' +
+    '<div class="cashier-history-dialog-body"><div class="empty">A carregar historico...</div></div></div>';
+  document.body.appendChild(modal);
+
+  try {
+    var result = await supabaseClient.rpc("get_cashier_shift_history", {
+      p_organization_id: getAzulOrganizationId(),
+      p_email: email
+    });
+    if (result.error) throw result.error;
+    var rows = result.data || [];
+    var body = modal.querySelector(".cashier-history-dialog-body");
+    body.innerHTML = rows.length ? '<div class="cashier-history-table-wrap"><table class="cashier-supervision-table"><thead><tr><th>Abertura</th><th>Fecho</th><th>Estado</th><th>Esperado</th><th>Contado</th><th>Desvio</th><th></th></tr></thead><tbody>' + rows.map(function(row) {
+      var state = row.status === "open" ? "Caixa aberta" : "Fechada";
+      var diff = row.status === "closed" ? fmt(row.difference_amount || 0) : "-";
+      return '<tr><td>' + escapeDespesaHtml(formatTeamDate(row.opened_at)) + '</td><td>' + escapeDespesaHtml(row.closed_at ? formatTeamDate(row.closed_at) : "-") + '</td><td>' + state + '</td><td>' + fmt(row.expected_amount || 0) + '</td><td>' + (row.counted_amount == null ? "-" : fmt(row.counted_amount)) + '</td><td class="cashier-difference ' + (Number(row.difference_amount) === 0 ? "ok" : "alert") + '">' + diff + '</td><td>' + (row.status === "closed" ? '<button type="button" class="cashier-history-btn" onclick="printCashRegisterReport(\'' + row.session_id + '\')">Imprimir</button>' : "") + '</td></tr>';
+    }).join("") + '</tbody></table></div>' : '<div class="cashier-supervision-empty">Este caissier ainda nao abriu nenhum tour.</div>';
+  } catch (e) {
+    var dialogBody = modal.querySelector(".cashier-history-dialog-body");
+    if (dialogBody) dialogBody.innerHTML = '<div class="cashier-supervision-empty">Nao foi possivel carregar o historico: ' + escapeDespesaHtml(e.message || e) + '</div>';
+  }
+}
+
 async function createCustomRoleFromBase() {
   if (!canManageTeamRoles()) {
     toast("Sem permissao para criar roles.", "error");
@@ -23022,6 +25066,7 @@ async function createCustomRoleFromBase() {
     if (nameInput) nameInput.value = "";
 
     await loadAzulRoleCatalog(true);
+    azulCustomRoleEditorCode = slugifyCustomRole(roleName);
     await renderSettingsTeamCard();
   } catch (e) {
     var msg = String(e && e.message ? e.message : e);
@@ -23072,6 +25117,35 @@ async function saveTeamMemberRoleStatus(encodedEmail) {
     if (msg.indexOf("TEAM_MEMBER_NOT_FOUND") >= 0) msg = "Utilizador nao encontrado na equipa.";
 
     toast("Erro equipa: " + msg, "error");
+  }
+}
+
+async function setCashierAccessCode(encodedEmail) {
+  if (!canManageTeamRoles()) {
+    toast("Sem permissao para definir codigos de caixa.", "error");
+    return;
+  }
+
+  var email = decodeURIComponent(String(encodedEmail || ""));
+  var key = getTeamMemberDomKey(email);
+  var input = document.getElementById("team-cash-code-" + key);
+  var code = String((input || {}).value || "").trim();
+  if (!/^[0-9]{4,8}$/.test(code)) {
+    toast("O codigo de caixa deve ter 4 a 8 algarismos.", "error");
+    return;
+  }
+
+  try {
+    var result = await supabaseClient.rpc("set_cashier_access_code", {
+      p_organization_id: localStorage.getItem("azul_organization_id"),
+      p_email: email,
+      p_code: code
+    });
+    if (result.error) throw result.error;
+    if (input) input.value = "";
+    toast("Codigo de caixa definido. Entregue-o apenas a este caissier.", "success");
+  } catch (e) {
+    toast("Erro ao definir codigo de caixa: " + (e.message || e), "error");
   }
 }
 
@@ -23478,6 +25552,8 @@ async function renderSettingsTeamCard() {
     if (result.error) throw result.error;
 
     var users = result.data || [];
+    azulStoreTeam = users;
+    renderAzulStoreManagement();
 
     if (!users.length) {
       list.innerHTML = '<div class="empty">Nenhum utilizador encontrado.</div>';
@@ -23488,6 +25564,26 @@ async function renderSettingsTeamCard() {
     var customRoles = Object.keys(roleCatalog).filter(function(code) {
       return roleCatalog[code] && !roleCatalog[code].isSystem;
     });
+
+    var invitationBuilder = canManage ? `
+      <div class="team-invite-builder">
+        <div>
+          <strong>Adicionar utilizador</strong>
+          <span>Crie um acesso pessoal. O utilizador recebe o email e o codigo de acesso que vai usar para criar a sua palavra-passe.</span>
+        </div>
+        <div class="team-invite-form">
+          <input id="team-invite-name" type="text" placeholder="Nome completo">
+          <input id="team-invite-phone" type="tel" placeholder="Telefone (opcional)">
+          <input id="team-invite-email" type="email" placeholder="Email do utilizador">
+          <select id="team-invite-role">${getTeamInviteRoleOptions(roleCatalog)}</select>
+          <div class="team-invite-code-row">
+            <input id="team-invite-code" type="text" inputmode="numeric" maxlength="8" placeholder="Codigo de 8 algarismos">
+            <button type="button" class="ghost" onclick="generateTeamAccessCode()" title="Gerar codigo">Gerar</button>
+          </div>
+          <button id="team-invite-submit" type="button" onclick="createTeamAccessInvitation()">Preparar acesso</button>
+        </div>
+      </div>
+    ` : "";
 
     var customRoleBuilder = canManage ? `
       <div class="custom-role-builder">
@@ -23502,13 +25598,15 @@ async function renderSettingsTeamCard() {
         </div>
         <div class="custom-role-list">
           ${customRoles.length ? customRoles.map(function(code) {
-            return '<span>' + escapeDespesaHtml(roleCatalog[code].name || code) + '</span>';
+            return '<button type="button" onclick="openCustomRoleEditor(\'' + escapeDespesaHtml(encodeURIComponent(code)) + '\')">' + escapeDespesaHtml(roleCatalog[code].name || code) + '</button>';
           }).join("") : '<em>Nenhum role personalizado ainda.</em>'}
         </div>
       </div>
     ` : "";
 
-    list.innerHTML = customRoleBuilder + users.map(function(user) {
+    var customRoleEditor = canManage ? renderCustomRolePermissionEditor(roleCatalog) : "";
+
+    list.innerHTML = invitationBuilder + customRoleBuilder + customRoleEditor + users.map(function(user) {
       var name = user.name || "Utilizador";
       var email = user.email || "-";
       var phone = user.phone || "-";
@@ -23519,6 +25617,14 @@ async function renderSettingsTeamCard() {
       var initial = getTeamInitial(name, email);
       var key = getTeamMemberDomKey(email);
       var encodedEmail = encodeURIComponent(email);
+      var rolePermissions = (roleCatalog[rawRole] && roleCatalog[rawRole].permissions) || getAzulRoleDefinition(rawRole).permissions || [];
+      var cashCodeControl = rolePermissions.indexOf("cash:manage") >= 0 && status === "active" ? `
+              <label>
+                <span>Codigo caixa</span>
+                <input id="team-cash-code-${escapeDespesaHtml(key)}" type="password" inputmode="numeric" maxlength="8" placeholder="Novo codigo">
+              </label>
+              <button type="button" onclick="setCashierAccessCode('${escapeDespesaHtml(encodedEmail)}')">Definir codigo</button>
+      ` : "";
       var controls = canManage ? `
             <div class="team-user-controls">
               <label>
@@ -23532,6 +25638,7 @@ async function renderSettingsTeamCard() {
               </label>
 
               <button type="button" onclick="saveTeamMemberRoleStatus('${escapeDespesaHtml(encodedEmail)}')">Guardar</button>
+              ${cashCodeControl}
               ${status === "pending" ? `<button type="button" class="approve" onclick="document.getElementById('team-status-${escapeDespesaHtml(key)}').value='active'; saveTeamMemberRoleStatus('${escapeDespesaHtml(encodedEmail)}')">Aceitar</button>` : ""}
               <button type="button" class="danger ghost" onclick="rejectTeamMember('${escapeDespesaHtml(encodedEmail)}')">Recusar</button>
               <button type="button" class="danger" onclick="deleteTeamMember('${escapeDespesaHtml(encodedEmail)}')">Eliminar</button>
