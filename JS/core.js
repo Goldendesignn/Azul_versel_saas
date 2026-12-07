@@ -7922,15 +7922,44 @@ function removeCompraVariation(index, chipIndex) {
   renderCompraLines();
 }
 
-function handleCompraPhotoFile(event, index) {
+async function prepareCompraPhoto(file) {
+  var maxBytes = 96 * 1024;
+  var sizes = [[1120, 0.8], [820, 0.73], [600, 0.68], [420, 0.62]];
+  for (var [size, quality] of sizes) {
+    if (file.size <= maxBytes) break;
+    file = await compressOnlineImage(file, size, size, quality);
+  }
+  if (file.size > maxBytes) {
+    throw new Error("Não foi possível reduzir a foto. Escolha uma imagem mais leve.");
+  }
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function() { resolve(reader.result); };
+    reader.onerror = reader.onabort = function() { reject(new Error("Não foi possível abrir a foto.")); };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleCompraPhotoFile(event, index) {
   var file = event && event.target && event.target.files ? event.target.files[0] : null;
-  if (!file || !achatLines[index]) return;
-  var reader = new FileReader();
-  reader.onload = function(e) {
-    achatLines[index].photo = e && e.target ? (e.target.result || '') : '';
-    renderCompraLines();
-  };
-  reader.readAsDataURL(file);
+  var line = achatLines[index];
+  if (!file || !line) return;
+  var preparation = prepareCompraPhoto(file);
+  line.photoPreparation = preparation;
+  renderCompraLines();
+  try {
+    var photo = await preparation;
+    if (line.photoPreparation === preparation) line.photo = photo;
+  } catch (error) {
+    if (line.photoPreparation === preparation && achatLines.includes(line)) {
+      toast(error.message || "Não foi possível preparar a foto.", "error");
+    }
+  } finally {
+    if (line.photoPreparation === preparation) {
+      delete line.photoPreparation;
+      if (achatLines.includes(line)) renderCompraLines();
+    }
+  }
 }
 
 function toggleCartVariation(event, index, encoded) {
@@ -14545,7 +14574,9 @@ function renderCompraLines() {
     var variationChips = !line.variations.length ? '' : '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + line.variations.map(function(label, chipIndex) {
       return '<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:var(--surface2);border:1px solid var(--border);font-size:11px;">' + label + '<button type="button" onclick="removeCompraVariation(' + i + ',' + chipIndex + ')" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:12px;line-height:1;">x</button></span>';
     }).join('') + '</div>';
-    var imagePreview = line.photo
+    var imagePreview = line.photoPreparation
+      ? '<div class="achat-photo-placeholder" role="status">A preparar foto…</div>'
+      : line.photo
       ? '<img class="achat-photo-preview" src="' + line.photo + '" alt="Foto do produto">'
       : '<div class="achat-photo-placeholder">Clique para<br>selecionar imagem</div>';
     var tr = document.createElement('tr');
@@ -14779,6 +14810,11 @@ async function saveCompra() {
     return;
   }
 
+  if (achatLines.some(function(line) { return line.photoPreparation; })) {
+    toast("Aguarde a preparação das fotos antes de registar a compra.", "error");
+    return;
+  }
+
   var supplier = document.getElementById("a-forn").value.trim();
 
   if (!supplier) {
@@ -14855,7 +14891,11 @@ async function saveCompra() {
       initCompraLines();
       return;
     }
-    toast("Erro ao registar compra: " + (e.message || e), "error");
+    if (e.code === "57014" || e.code === "55P03") {
+      toast("O registo demorou demasiado. Os dados continuam no formulário. Tente novamente.", "error");
+    } else {
+      toast("Erro ao registar compra: " + (e.message || e), "error");
+    }
 
   } finally {
     purchaseSaveInProgress = false;
