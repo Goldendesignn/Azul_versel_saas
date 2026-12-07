@@ -63,6 +63,12 @@ function getActiveAzulStoreId() {
   return localStorage.getItem("azul_store_id") || "";
 }
 
+function usesSeparateStoreStock(storeId) {
+  return storeId && !azulStores.some(function(store) {
+    return String(store.id) === String(storeId) && store.is_primary;
+  });
+}
+
 function getActiveAzulStoreName() {
   return localStorage.getItem("azul_store_name") || "";
 }
@@ -3249,7 +3255,7 @@ async function getProductsFromSupabase() {
   }
 
   var rows = result.data || [];
-  if (storeId && rows.length) {
+  if (usesSeparateStoreStock(storeId) && rows.length) {
     var stockResult = await supabaseClient
       .from("store_product_stocks")
       .select("product_id,quantity")
@@ -3410,7 +3416,7 @@ async function transferProductToShop(productName, quantity) {
   var product = productResult.data;
   var warehouse = Number(product.stock_warehouse) || 0;
   var shop = Number(product.stock_shop) || 0;
-  if (storeId) {
+  if (usesSeparateStoreStock(storeId)) {
     var stockResult = await supabaseClient.from("store_product_stocks").select("quantity").eq("store_id", storeId).eq("product_id", product.id).maybeSingle();
     if (stockResult.error) throw stockResult.error;
     shop = Number(stockResult.data && stockResult.data.quantity) || 0;
@@ -3462,7 +3468,7 @@ async function transferAllProductsToShop() {
     var row = rows[i];
     var warehouse = Number(row.stock_warehouse) || 0;
     var shop = Number(row.stock_shop) || 0;
-    if (storeId) {
+    if (usesSeparateStoreStock(storeId)) {
       var stockRow = await supabaseClient.from("store_product_stocks").select("quantity").eq("store_id", storeId).eq("product_id", row.id).maybeSingle();
       if (stockRow.error) throw stockRow.error;
       shop = Number(stockRow.data && stockRow.data.quantity) || 0;
@@ -4274,7 +4280,7 @@ async function getDashboardDataFromSupabase(filters) {
   if (productsResult.error) throw productsResult.error;
 
   var productRows = productsResult.data || [];
-  if (storeId && productRows.length) {
+  if (usesSeparateStoreStock(storeId) && productRows.length) {
     var dashboardStocks = await supabaseClient
       .from("store_product_stocks")
       .select("product_id,quantity")

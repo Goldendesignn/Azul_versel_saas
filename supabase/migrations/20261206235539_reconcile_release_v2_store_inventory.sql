@@ -1,38 +1,7 @@
 begin;
 
--- The public catalogue and older clients share the primary store's stock_shop.
--- Additional outlets keep their own inventory rows.
-create function public.mirror_primary_store_stock()
-returns trigger language plpgsql security definer set search_path = '' as $$
-begin
-  if tg_op = 'UPDATE' and new.stock_shop is not distinct from old.stock_shop then
-    return new;
-  end if;
-  insert into public.store_product_stocks as stock (store_id, product_id, quantity)
-  select s.id, new.id, new.stock_shop
-  from public.stores s where s.organization_id = new.organization_id and s.is_primary
-  on conflict (store_id, product_id) do update
-    set quantity = excluded.quantity, updated_at = now()
-    where stock.quantity is distinct from excluded.quantity;
-  return new;
-end;
-$$;
-revoke all on function public.mirror_primary_store_stock() from public, anon, authenticated;
-
-create trigger mirror_primary_store_stock
-after insert or update of stock_shop on public.products
-for each row execute function public.mirror_primary_store_stock();
-
--- Bring the primary-store read model up to date without changing any product
--- quantities or stock at other outlets.
-insert into public.store_product_stocks as stock (store_id, product_id, quantity)
-select s.id, p.id, p.stock_shop
-from public.products p
-join public.stores s on s.organization_id = p.organization_id and s.is_primary
-on conflict (store_id, product_id) do update
-  set quantity = excluded.quantity, updated_at = now()
-  where stock.quantity is distinct from excluded.quantity;
-
+-- Use the stock already maintained by the catalogue for each company's primary
+-- store. Other outlets keep independent quantities in store_product_stocks.
 create or replace function public.adjust_store_product_stock(p_store_id uuid, p_product_id uuid, p_delta numeric)
 returns numeric language plpgsql security definer set search_path = '' as $$
 declare
@@ -67,6 +36,39 @@ begin
     raise exception 'Stock insuficiente nesta boutique.' using errcode = '22023';
   end if;
   return v_quantity;
+end;
+$$;
+
+create or replace function public.transfer_warehouse_to_store(
+  p_store_id uuid, p_product_id uuid, p_quantity numeric
+)
+returns table (warehouse_before numeric, warehouse_after numeric, store_before numeric, store_after numeric)
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_warehouse numeric;
+  v_store_after numeric;
+begin
+  if not coalesce(public.can_access_store(p_store_id), false) then
+    raise exception 'Sem acesso a esta boutique.' using errcode = '42501';
+  end if;
+  if p_quantity is null or p_quantity <= 0 or p_quantity >= 'Infinity'::numeric then
+    raise exception 'Quantidade invalida.' using errcode = '22023';
+  end if;
+
+  select coalesce(p.stock_warehouse, 0) into v_warehouse
+  from public.products p join public.stores s on s.organization_id = p.organization_id
+  where p.id = p_product_id and s.id = p_store_id
+  for update of p;
+  if not found then
+    raise exception 'Produto invalido para esta boutique.' using errcode = '22023';
+  end if;
+  if v_warehouse < p_quantity then
+    raise exception 'Stock de armazem insuficiente.' using errcode = '22023';
+  end if;
+
+  update public.products set stock_warehouse = v_warehouse - p_quantity where id = p_product_id;
+  v_store_after := public.adjust_store_product_stock(p_store_id, p_product_id, p_quantity);
+  return query select v_warehouse, v_warehouse - p_quantity, v_store_after - p_quantity, v_store_after;
 end;
 $$;
 
