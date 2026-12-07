@@ -986,32 +986,47 @@ function setProductFormError(message) {
   if (message) document.getElementById("productCartAddButton").classList.remove("just-added");
 }
 
-async function loadProductPage() {
+function renderProductLoadError(container, message, canRetry) {
+  container.innerHTML = '<div class="product-error"><p role="status">' + productEscape(message) + '</p>' +
+    '<div class="product-error-actions">' +
+      (canRetry ? '<button type="button" data-product-retry>Tentar novamente</button>' : '') +
+      '<a href="' + productEscape(productReturnUrl()) + '">Voltar ao catálogo</a>' +
+    '</div></div>';
+}
+
+async function loadProductPage(retry) {
   var container = document.getElementById("productDetail");
   var productId = productParam("produto");
   var org = productParam("org");
   var slug = productParam("loja");
 
   if (!productId || (!org && !slug)) {
-    if (container) container.innerHTML = '<div class="product-error">Link do produto invalido.</div>';
+    renderProductLoadError(container, "Link do produto inválido.", false);
     return;
   }
 
   try {
     var choosingSize = window.location.hash === "#tamanhos";
-    var data = choosingSize ? null : readStorefrontCache(org, slug, productId);
+    var data = retry || choosingSize ? null : readStorefrontCache(org, slug, productId);
     if (!data) {
-      data = await window.azulStorefrontStart || await fetchStorefront(org, slug, productId);
+      if (!retry) data = await window.azulStorefrontStart;
+      if (!data) data = await fetchStorefront(org, slug, productId);
       if (data.ok) writeStorefrontCache(org, slug, productId, data);
     }
-    if (!data.ok) throw new Error(data.message || "Loja indisponível.");
+    if (!data.ok) {
+      renderProductLoadError(container, "Loja indisponível.", false);
+      return;
+    }
     productStore = data.store || {};
     productStoreProducts = Array.isArray(data.products) ? data.products : [];
     productItem = productStoreProducts.find(function(item) {
       return String(item.id) === productId;
     });
 
-    if (!productItem) throw new Error("Produto indisponivel nesta loja.");
+    if (!productItem) {
+      renderProductLoadError(container, "Produto indisponível nesta loja.", false);
+      return;
+    }
 
     productSelectedMediaIndex = 0;
     loadProductPageCartFromStorage();
@@ -1024,7 +1039,7 @@ async function loadProductPage() {
       document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
     }
   } catch (e) {
-    if (container) container.innerHTML = '<div class="product-error">' + productEscape(e.message || "Erro ao carregar produto.") + '</div>';
+    renderProductLoadError(container, "Não foi possível carregar a ficha do produto.", true);
   }
 }
 
@@ -1068,6 +1083,11 @@ document.addEventListener("DOMContentLoaded", function() {
   window.addEventListener("hashchange", updateProductSectionLinks);
   bindProductGalleryGesture(detail, ".product-main-image");
   detail.addEventListener("click", function(event) {
+    if (event.target.matches("[data-product-retry]")) {
+      event.target.disabled = true;
+      event.target.textContent = "A carregar…";
+      loadProductPage(true);
+    }
     if (event.target.matches(".product-main-image img")) openProductGallery();
   });
   var gallery = document.getElementById("productGalleryDialog");
