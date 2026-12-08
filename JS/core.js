@@ -3231,35 +3231,46 @@ function createCompraLineDefault() {
 }
 
 
+async function readInventoryPages(buildQuery) {
+  var rows = [];
+  var pageSize = 200;
+  for (var offset = 0; ; offset += pageSize) {
+    var result = await buildQuery().range(offset, offset + pageSize - 1);
+    if (result.error) throw result.error;
+    var page = result.data || [];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+
+async function getStoreStockByProduct(storeId) {
+  var rows = await readInventoryPages(function() {
+    return supabaseClient.from("store_product_stocks").select("product_id,quantity")
+      .eq("store_id", storeId).order("product_id");
+  });
+  return new Map(rows.map(function(row) { return [row.product_id, Number(row.quantity) || 0]; }));
+}
+
 async function getProductsFromSupabase() {
   var organizationId = getAzulOrganizationId();
   if (!organizationId) return [];
   var storeId = getActiveAzulStoreId();
 
-  var result = await supabaseClient
-    .from("inventory_product_list")
-    .select("*")
-    .eq("organization_id", organizationId)
-    .order("created_at", { ascending: false });
-
-  if (result.error) throw result.error;
-
-  var rows = result.data || [];
+  var rows = await readInventoryPages(function() {
+    return supabaseClient.from("inventory_product_list").select("*")
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false }).order("id", { ascending: false });
+  });
   if (usesSeparateStoreStock(storeId) && rows.length) {
-    var stockResult = await supabaseClient
-      .from("store_product_stocks")
-      .select("product_id,quantity")
-      .eq("store_id", storeId)
-      .in("product_id", rows.map(function(row) { return row.id; }));
-    if (stockResult.error && !isAzulStoreSchemaMissing(stockResult.error)) throw stockResult.error;
-    if (!stockResult.error) {
-      var stockByProduct = {};
-      (stockResult.data || []).forEach(function(stock) { stockByProduct[stock.product_id] = Number(stock.quantity) || 0; });
+    try {
+      var stockByProduct = await getStoreStockByProduct(storeId);
       rows = rows.map(function(row) {
         var scoped = Object.assign({}, row);
-        scoped.stock_shop = stockByProduct[row.id] || 0;
+        scoped.stock_shop = stockByProduct.get(row.id) || 0;
         return scoped;
       });
+    } catch (error) {
+      if (!isAzulStoreSchemaMissing(error)) throw error;
     }
   }
 
@@ -3274,8 +3285,13 @@ async function getInventoryProductPhoto(product, organizationId) {
   return result.data?.photo || "";
 }
 
-function inventoryPhotoAttributes(product, source) {
+function inventoryPhotoAttributes(product, source, media) {
   if (source) return 'loading="lazy" decoding="async" src="' + escapeDespesaHtml(source) + '"';
+  if (media && media.deferred_photo_bytes && media.media_type === "image") {
+    return 'data-inventory-photo="' + escapeDespesaHtml(product.id) + '"' +
+      ' data-inventory-media="' + escapeDespesaHtml(media.id) + '"' +
+      ' data-photo-bytes="' + Number(media.deferred_photo_bytes) + '"';
+  }
   if (product.deferredPhotoBytes) {
     return 'data-inventory-photo="' + escapeDespesaHtml(product.id) + '"' +
       ' data-photo-bytes="' + product.deferredPhotoBytes + '"';
@@ -3324,7 +3340,8 @@ function loadVisibleInventoryThumbnails() {
 async function setInventoryThumbnail(image) {
   var org = getAzulOrganizationId();
   var product = image.dataset.inventoryPhoto;
-  var key = org + ":" + product + ":" + image.dataset.photoBytes;
+  var media = image.dataset.inventoryMedia;
+  var key = org + ":" + product + ":" + (media || "") + ":" + image.dataset.photoBytes;
   try {
     var cached = inventoryThumbnails.get(key);
     var thumbnail = cached && cached.expires > Date.now() ? cached.image : null;
@@ -3332,7 +3349,9 @@ async function setInventoryThumbnail(image) {
       var session = await supabaseClient.auth.getSession();
       var token = session.data?.session?.access_token;
       if (!token || !image.isConnected || org !== getAzulOrganizationId()) return;
-      var response = await fetch("/api/inventory-product-image?" + new URLSearchParams({ org: org, product: product }), {
+      var params = new URLSearchParams({ org: org, product: product });
+      if (media) params.set("media", media);
+      var response = await fetch("/api/inventory-product-image?" + params, {
         method: "POST",
         headers: { Authorization: "Bearer " + token },
         signal: AbortSignal.timeout(12000)
@@ -4349,26 +4368,16 @@ async function getDashboardDataFromSupabase(filters) {
   sales = sales.concat(resellerProjection.sales || []);
   items = items.concat(resellerProjection.items || []);
 
-  var productsResult = await supabaseClient
-    .from("products")
-    .select("id,name,code,category,variation,supplier,stock_shop,stock_warehouse,min_stock,purchase_price")
-    .eq("organization_id", organizationId);
-
-  if (productsResult.error) throw productsResult.error;
-
-  var productRows = productsResult.data || [];
+  var productRows = await readInventoryPages(function() {
+    return supabaseClient.from("products")
+      .select("id,name,code,category,variation,supplier,stock_shop,stock_warehouse,min_stock,purchase_price")
+      .eq("organization_id", organizationId).order("id");
+  });
   if (usesSeparateStoreStock(storeId) && productRows.length) {
-    var dashboardStocks = await supabaseClient
-      .from("store_product_stocks")
-      .select("product_id,quantity")
-      .eq("store_id", storeId)
-      .in("product_id", productRows.map(function(product) { return product.id; }));
-    if (dashboardStocks.error) throw dashboardStocks.error;
-    var dashboardStockMap = {};
-    (dashboardStocks.data || []).forEach(function(stock) { dashboardStockMap[stock.product_id] = Number(stock.quantity) || 0; });
+    var dashboardStockMap = await getStoreStockByProduct(storeId);
     productRows = productRows.map(function(product) {
       var scoped = Object.assign({}, product);
-      scoped.stock_shop = dashboardStockMap[product.id] || 0;
+      scoped.stock_shop = dashboardStockMap.get(product.id) || 0;
       return scoped;
     });
   }
@@ -7650,6 +7659,7 @@ var phoneScannerPollTimer = null;
 var phoneScannerModalAutoHidden = false;
 var phoneScannerProcessedEvents = {};
 var productsLastLoadedAt = 0;
+var productsLastLoadedScope = "";
 var PRODUCT_CACHE_MS = 60000;
 
 function setVendaProductsLoading(isLoading) {
@@ -7742,8 +7752,9 @@ function refreshProductHeavyViews() {
   renderinventaire(products);
 }
 
-function shouldUseCachedProducts(forceRefresh) {
+function shouldUseCachedProducts(forceRefresh, scope) {
   return !forceRefresh &&
+    productsLastLoadedScope === scope &&
     products &&
     products.length &&
     productsLastLoadedAt &&
@@ -7775,13 +7786,24 @@ function enrichProductsInBackground() {
     });
 }
 
-async function loadProducts(forceRefresh) {
-  if (productsLoading) return;
+var productListRequest;
 
+function loadProducts(forceRefresh) {
+  var scope = getAzulOrganizationId() + ":" + getActiveAzulStoreId();
+  if (productListRequest?.scope === scope) return productListRequest.promise;
+  var request = { scope: scope };
+  productListRequest = request;
+  request.promise = refreshProducts(forceRefresh, request).finally(function() {
+    if (productListRequest === request) productListRequest = null;
+  });
+  return request.promise;
+}
+
+async function refreshProducts(forceRefresh, request) {
   var vendaPage = document.getElementById("page-venda");
   var vendaActive = vendaPage && vendaPage.classList.contains("active");
 
-  if (shouldUseCachedProducts(forceRefresh)) {
+  if (shouldUseCachedProducts(forceRefresh, request.scope)) {
     filterProds();
     if (!vendaActive) {
       refreshProductHeavyViews();
@@ -7805,9 +7827,11 @@ async function loadProducts(forceRefresh) {
     }
 
     var data = await getProductsFromSupabase();
+    if (productListRequest !== request) return;
 
     products = normalizeProductList(data);
     productsLastLoadedAt = Date.now();
+    productsLastLoadedScope = request.scope;
 
     setVendaProductsLoading(false);
     filterProds();
@@ -7817,16 +7841,18 @@ async function loadProducts(forceRefresh) {
     if (document.querySelector("#page-online.active")) renderOnlineProductList();
 
   } catch (e) {
+    if (productListRequest !== request) return;
     console.error("Erro Supabase produtos:", e);
     setVendaProductsLoading(false);
     toast(e.code === "57014" ? "Os produtos demoraram a responder. Tente atualizar." : "Erro ao carregar produtos: " + (e.message || e), "error");
 
   } finally {
-    productsLoading = false;
-
-    if (btn) {
-      btn.disabled = false;
-      btn.style.opacity = "1";
+    if (productListRequest === request) {
+      productsLoading = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.style.opacity = "1";
+      }
     }
   }
 }
@@ -8908,6 +8934,8 @@ var onlineStoreLoading = false;
 var onlineHeroSlides = [];
 var onlineProductDetailsById = {};
 var onlineProductMediaById = {};
+var onlineProductPage = 0;
+var onlineProductEditorRequest = 0;
 var onlineProductEditorState = { productId: "", media: [] };
 var onlineOrders = [];
 var onlineCurrentTab = "config";
@@ -9394,19 +9422,10 @@ function getOnlineProductDetails(productId) {
   return onlineProductDetailsById[String(productId || "")] || {};
 }
 
-function getOnlineProductMedia(productId) {
-  return (onlineProductMediaById[String(productId || "")] || []).slice();
-}
-
 function getOnlineProductDisplay(product) {
   product = product || {};
   var details = getOnlineProductDetails(product.id);
-  var media = getOnlineProductMedia(product.id);
-  var mainMedia = media.find(function(item) {
-    return item.is_main && item.media_type === "image";
-  }) || media.find(function(item) {
-    return item.media_type === "image";
-  }) || media[0] || null;
+  var mainMedia = onlineProductMediaById[String(product.id || "")] || null;
 
   var basePrice = Number(product.salePrice || product.price || 0);
   var regularPrice = Number(details.online_price || basePrice || 0);
@@ -9425,9 +9444,9 @@ function getOnlineProductDisplay(product) {
     promoEndsAt: details.promo_ends_at || "",
     description: String(details.description || product.description || "").trim(),
     featured: !!details.featured,
-    mediaCount: media.length,
+    mediaCount: Number(mainMedia?.media_count) || 0,
     media: mainMedia,
-    photo: mainMedia && mainMedia.media_url ? mainMedia.media_url : String(product.photo || "").trim()
+    photo: mainMedia ? (mainMedia.media_url || "") : String(product.photo || "").trim()
   };
 }
 
@@ -9473,40 +9492,22 @@ function normalizeOnlineMediaRows(rows) {
 
 async function loadOnlineProductPresentation(organizationId) {
   organizationId = organizationId || getAzulOrganizationId();
-  onlineProductDetailsById = {};
-  onlineProductMediaById = {};
   if (!organizationId) return;
 
-  var detailsResult = await supabaseClient
-    .from("online_product_details")
-    .select("*")
-    .eq("organization_id", organizationId);
-
-  if (detailsResult.error) {
-    if (isOnlineStoreTableMissing(detailsResult.error)) return;
-    throw detailsResult.error;
-  }
-
-  (detailsResult.data || []).forEach(function(row) {
-    onlineProductDetailsById[String(row.product_id)] = row;
-  });
-
-  var mediaResult = await supabaseClient
-    .from("online_product_media")
-    .select("*")
-    .eq("organization_id", organizationId)
-    .order("sort_order", { ascending: true });
-
-  if (mediaResult.error) {
-    if (isOnlineStoreTableMissing(mediaResult.error)) return;
-    throw mediaResult.error;
-  }
-
-  (mediaResult.data || []).forEach(function(row) {
-    var id = String(row.product_id || "");
-    if (!onlineProductMediaById[id]) onlineProductMediaById[id] = [];
-    onlineProductMediaById[id].push(row);
-  });
+  var [details, previews] = await Promise.all([
+    readInventoryPages(function() {
+      return supabaseClient.from("online_product_details")
+        .select("product_id,public_name,online_price,online_category,featured,promo_active,promo_price,promo_label,promo_starts_at,promo_ends_at")
+        .eq("organization_id", organizationId).order("product_id");
+    }),
+    readInventoryPages(function() {
+      return supabaseClient.from("inventory_online_media_previews").select("*")
+        .eq("organization_id", organizationId).order("product_id");
+    })
+  ]);
+  if (getAzulOrganizationId() !== organizationId) return;
+  onlineProductDetailsById = Object.fromEntries(details.map(function(row) { return [row.product_id, row]; }));
+  onlineProductMediaById = Object.fromEntries(previews.map(function(row) { return [row.product_id, row]; }));
 }
 
 function onlineMediaTypeFromUrl(url) {
@@ -9600,18 +9601,38 @@ async function saveOnlineProductSizes(fromProductSave) {
   }
 }
 
-function openOnlineProductEditor(productId) {
+async function openOnlineProductEditor(productId) {
   var product = getOnlineProductBase(productId);
   if (!product) {
     toast("Produto nao encontrado.", "error");
     return;
   }
 
-  var details = getOnlineProductDetails(productId);
-  var display = getOnlineProductDisplay(product);
+  var organizationId = getAzulOrganizationId();
+  var request = ++onlineProductEditorRequest;
+  var details;
+  var media;
+  try {
+    var [detailResult, mediaResult] = await Promise.all([
+      supabaseClient.from("online_product_details").select("*")
+        .eq("organization_id", organizationId).eq("product_id", productId).maybeSingle(),
+      supabaseClient.from("online_product_media").select("id,media_url,media_type,is_main,sort_order")
+        .eq("organization_id", organizationId).eq("product_id", productId)
+        .order("sort_order").order("id")
+    ]);
+    if (request !== onlineProductEditorRequest || organizationId !== getAzulOrganizationId()) return;
+    if (detailResult.error) throw detailResult.error;
+    if (mediaResult.error) throw mediaResult.error;
+    details = detailResult.data || {};
+    media = normalizeOnlineMediaRows(mediaResult.data);
+  } catch (error) {
+    if (request === onlineProductEditorRequest) toast("Não foi possível carregar a ficha do produto. Tente novamente.", "error");
+    return;
+  }
   onlineProductEditorState = {
     productId: String(productId || ""),
-    media: normalizeOnlineMediaRows(getOnlineProductMedia(productId))
+    media: media,
+    initialMedia: JSON.stringify(media)
   };
 
   var overlay = document.getElementById("onlineProductEditorOverlay");
@@ -9638,9 +9659,14 @@ function openOnlineProductEditor(productId) {
     sizes.readOnly = false;
   }
   document.getElementById("online-editor-save-sizes").disabled = false;
+  var saveButton = document.getElementById("online-editor-save");
+  if (saveButton) {
+    saveButton.disabled = false;
+    saveButton.textContent = "Guardar produto";
+  }
   setOnlineProductSizesStatus("");
   document.getElementById("online-editor-save-status").textContent = "";
-  setOnlineDescriptionEditor(display.description, details.description_parts);
+  setOnlineDescriptionEditor(details.description || product.description || "", details.description_parts);
   if (featured) featured.checked = !!details.featured;
   if (promoActive) promoActive.checked = !!details.promo_active;
   if (promoPrice) promoPrice.value = details.promo_price != null ? details.promo_price : "";
@@ -9657,6 +9683,7 @@ function openOnlineProductEditor(productId) {
       sort_order: 0,
       is_main: true
     });
+    onlineProductEditorState.initialMedia = JSON.stringify(normalizeOnlineMediaRows(onlineProductEditorState.media));
   }
 
   renderOnlineProductMediaEditor();
@@ -9666,6 +9693,7 @@ function openOnlineProductEditor(productId) {
     getInventoryProductPhoto(product, getAzulOrganizationId()).then(function(source) {
       if (editor !== onlineProductEditorState || editor.media.length || !source) return;
       editor.media.push({ media_url: source, media_type: "image", sort_order: 0, is_main: true });
+      editor.initialMedia = JSON.stringify(normalizeOnlineMediaRows(editor.media));
       renderOnlineProductMediaEditor();
     }).catch(function(error) {
       console.warn("Foto do produto indisponível:", error);
@@ -9674,6 +9702,7 @@ function openOnlineProductEditor(productId) {
 }
 
 function closeOnlineProductEditor() {
+  onlineProductEditorRequest++;
   var overlay = document.getElementById("onlineProductEditorOverlay");
   if (overlay) overlay.style.display = "none";
   onlineProductEditorState = { productId: "", media: [] };
@@ -9795,9 +9824,7 @@ function addOnlineProductMediaUrl() {
   renderOnlineProductMediaEditor();
 }
 
-async function uploadOnlineProductMediaFile(file, mediaType) {
-  var organizationId = getAzulOrganizationId();
-  var productId = String(onlineProductEditorState.productId || "");
+async function uploadOnlineProductMediaFile(file, mediaType, organizationId, productId) {
   if (!organizationId || !productId) throw new Error("Sessao da loja invalida.");
 
   var safeName = String(file.name || "media")
@@ -9837,7 +9864,9 @@ async function uploadOnlineProductMediaFile(file, mediaType) {
 async function addOnlineProductMediaFiles(input) {
   var files = Array.prototype.slice.call(input && input.files ? input.files : []);
   if (!files.length) return;
-  var rows = onlineProductEditorState.media || [];
+  var editor = onlineProductEditorState;
+  var organizationId = getAzulOrganizationId();
+  var rows = editor.media || [];
 
   try {
     for (var i = 0; i < files.length; i++) {
@@ -9853,7 +9882,9 @@ async function addOnlineProductMediaFiles(input) {
         toast(isVideo ? "Video muito pesado. Usa videos com menos de 80 MB." : "Imagem muito pesada. Usa imagens com menos de 8 MB.", "error");
         continue;
       }
-      var mediaUrl = await uploadOnlineProductMediaFile(file, isVideo ? "video" : "image");
+      if (editor !== onlineProductEditorState || organizationId !== getAzulOrganizationId()) return;
+      var mediaUrl = await uploadOnlineProductMediaFile(file, isVideo ? "video" : "image", organizationId, editor.productId);
+      if (editor !== onlineProductEditorState || organizationId !== getAzulOrganizationId()) return;
       rows.push({
         media_url: mediaUrl,
         media_type: isVideo ? "video" : "image",
@@ -9861,7 +9892,7 @@ async function addOnlineProductMediaFiles(input) {
         is_main: !rows.length
       });
     }
-    onlineProductEditorState.media = rows;
+    editor.media = rows;
     renderOnlineProductMediaEditor();
   } catch (e) {
     toast("Erro ao carregar media: " + (e.message || e), "error");
@@ -9944,47 +9975,20 @@ async function saveOnlineProductEditor() {
       user_name: getAzulCurrentUserName()
     };
 
-    var detailResult = await supabaseClient
-      .from("online_product_details")
-      .upsert(payload, { onConflict: "organization_id,product_id" })
-      .select()
-      .single();
-    if (detailResult.error) throw detailResult.error;
-
-    var deleteResult = await supabaseClient
-      .from("online_product_media")
-      .delete()
-      .eq("organization_id", organizationId)
-      .eq("product_id", productId);
-    if (deleteResult.error) throw deleteResult.error;
-
-    var mediaRows = normalizeOnlineMediaRows(onlineProductEditorState.media).slice(0, 12).map(function(media, index) {
-      return {
-        organization_id: organizationId,
-        product_id: productId,
-        media_url: media.media_url,
-        media_type: media.media_type,
-        sort_order: index,
-        is_main: index === 0 || !!media.is_main,
-        user_name: getAzulCurrentUserName()
-      };
+    if (editor !== onlineProductEditorState) return;
+    var mediaRows = normalizeOnlineMediaRows(editor.media);
+    var result = await supabaseClient.rpc("save_online_product_presentation", {
+      p_org: organizationId, p_product: productId, p_details: payload,
+      p_media: JSON.stringify(mediaRows) === editor.initialMedia ? null : mediaRows.slice(0, 12).map(function(row) {
+        return { media_url: row.media_url, media_type: row.media_type };
+      })
     });
-    if (mediaRows.length && !mediaRows.some(function(row) { return row.is_main; })) mediaRows[0].is_main = true;
-
-    if (mediaRows.length) {
-      mediaRows.forEach(function(row, index) {
-        row.is_main = index === mediaRows.findIndex(function(item) { return item.is_main; });
-      });
-      var mediaResult = await supabaseClient
-        .from("online_product_media")
-        .insert(mediaRows);
-      if (mediaResult.error) throw mediaResult.error;
-    }
-
-    onlineProductDetailsById[productId] = detailResult.data;
-    onlineProductMediaById[productId] = mediaRows;
+    if (result.error) throw result.error;
+    if (getAzulOrganizationId() !== organizationId) return;
+    onlineProductDetailsById[productId] = result.data.details;
+    onlineProductMediaById[productId] = result.data.preview;
     renderOnlineProductList();
-    closeOnlineProductEditor();
+    if (editor === onlineProductEditorState) closeOnlineProductEditor();
     toast("Produto online guardado.", "success");
   } catch (e) {
     console.error("Erro produto online:", e);
@@ -9993,39 +9997,55 @@ async function saveOnlineProductEditor() {
     if (editor === onlineProductEditorState) {
       sizesButton.disabled = false;
       sizesField.readOnly = false;
-    }
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "Guardar produto";
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Guardar produto";
+      }
     }
   }
 }
 
-function renderOnlineProductList() {
+function renderOnlineProductList(resetPage) {
   var list = document.getElementById("online-products-list");
   if (!list) return;
 
   var q = String((document.getElementById("online-product-search") || {}).value || "").trim().toLowerCase();
   var source = products || [];
   var rows = q ? source.filter(function(product) {
-    return productSearchText(product).indexOf(q) >= 0;
+    var details = getOnlineProductDetails(product.id);
+    var searchText = productSearchText(product) + " " +
+      [details.public_name, details.online_category].join(" ").toLowerCase();
+    return searchText.includes(q);
   }) : source;
 
+  if (resetPage === true) onlineProductPage = 0;
+  var pageSize = 36;
+  onlineProductPage = Math.max(0, Math.min(onlineProductPage, Math.ceil(rows.length / pageSize) - 1));
+  var start = onlineProductPage * pageSize;
+  var end = Math.min(start + pageSize, rows.length);
+  var pager = document.getElementById("online-product-pagination");
+  if (pager) {
+    pager.hidden = rows.length <= pageSize;
+    document.getElementById("online-product-page-status").textContent = (start + 1) + "–" + end + " de " + rows.length;
+    document.getElementById("online-product-page-prev").disabled = start === 0;
+    document.getElementById("online-product-page-next").disabled = end === rows.length;
+  }
   if (!rows.length) {
     list.innerHTML = '<div class="empty">Nenhum produto encontrado.</div>';
     return;
   }
 
-  list.innerHTML = rows.map(function(product) {
+  var published = new Set(onlineStoreSettings?.active ? onlineStoreSettings.product_ids || [] : []);
+  list.innerHTML = rows.slice(start, end).map(function(product) {
     var id = String(product.id || "");
     var checked = onlineSelectedProductIds[id] ? " checked" : "";
     var display = getOnlineProductDisplay(product);
     var safeName = escapeDespesaHtml(display.name || product.name || "");
     var safePhoto = escapeDespesaHtml(display.photo || "");
-    var img = display.media && display.media.media_type === "video"
+    var img = display.media?.media_type === "video" && safePhoto
       ? '<video src="' + safePhoto + '" muted playsinline preload="none"></video>'
-      : (safePhoto || product.deferredPhotoBytes
-        ? '<img ' + inventoryPhotoAttributes(product, display.photo) + ' alt="' + safeName + '">'
+      : (safePhoto || product.deferredPhotoBytes || (display.media?.media_type === "image" && display.media.deferred_photo_bytes)
+        ? '<img ' + inventoryPhotoAttributes(product, display.photo, display.media) + ' alt="' + safeName + '">'
         : '<div class="online-product-placeholder">' + escapeDespesaHtml(String(product.name || "A").charAt(0).toUpperCase()) + '</div>');
 
     return '<article class="online-product-card">' +
@@ -10039,13 +10059,19 @@ function renderOnlineProductList() {
         '<small>' + escapeDespesaHtml(display.category) + ' | Loja: ' + (Number(product.stockBoutique) || 0) + ' | Media: ' + display.mediaCount + '</small>' +
       '</div>' +
       '<div class="online-product-tools">' +
-        (onlineStoreSettings?.active && (onlineStoreSettings.product_ids || []).includes(id) ?
+        (published.has(id) ?
           '<button type="button" class="filter-btn ghost" onclick="onlineSalesTools.openAdLink(\'' + escapeDespesaHtml(id) + '\')">Link para Meta Ads</button>' : '') +
         '<button type="button" class="filter-btn" onclick="openOnlineProductEditor(\'' + escapeDespesaHtml(id) + '\')">Modificar</button>' +
       '</div>' +
     '</article>';
   }).join("");
   observeInventoryThumbnails(list);
+}
+
+function changeOnlineProductPage(delta) {
+  onlineProductPage += delta;
+  renderOnlineProductList();
+  document.getElementById("online-products-list")?.scrollIntoView({ block: "start" });
 }
 
 function syncOnlineProductSelection(input) {
@@ -10189,24 +10215,21 @@ function disconnectOnlineMeta() {
 }
 
 async function loadOnlineStoreSettings(forceRefresh) {
-  if (onlineStoreLoading && !forceRefresh) return;
+  if (onlineStoreLoading) return;
   onlineStoreLoading = true;
   setOnlineStoreStatus("A carregar loja online...", false);
   var organizationId = getAzulOrganizationId();
   loadOnlineMetaSettings(organizationId);
 
   try {
-    if (!products || !products.length || forceRefresh) {
-      await loadProducts(forceRefresh);
-    }
+    var [result] = await Promise.all([
+      supabaseClient.from("online_store_settings").select("*")
+        .eq("organization_id", organizationId).maybeSingle(),
+      loadOnlineProductPresentation(organizationId),
+      loadProducts(forceRefresh)
+    ]);
 
-    await loadOnlineProductPresentation(organizationId);
-    var result = await supabaseClient
-      .from("online_store_settings")
-      .select("*")
-      .eq("organization_id", organizationId)
-      .maybeSingle();
-
+    if (getAzulOrganizationId() !== organizationId) return;
     if (result.error) throw result.error;
 
     onlineStoreSettings = result.data || {

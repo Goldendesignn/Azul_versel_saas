@@ -15,22 +15,29 @@ module.exports = async function inventoryProductImage(req, res) {
   const query = new URL(req.url, "http://localhost").searchParams;
   const org = query.get("org");
   const product = query.get("product");
-  if (query.size !== 2 || !uuid.test(org) || !uuid.test(product)) return res.status(400).end();
+  const media = query.get("media");
+  if (query.size !== (media === null ? 2 : 3) || !uuid.test(org) || !uuid.test(product)
+    || (media !== null && !uuid.test(media))) return res.status(400).end();
 
   const filters = new URLSearchParams({
-    select: "photo", organization_id: "eq." + org, id: "eq." + product
+    select: media ? "media_url" : "photo", organization_id: "eq." + org, id: "eq." + (media || product)
   });
+  if (media) {
+    filters.set("product_id", "eq." + product);
+    filters.set("media_type", "eq.image");
+  }
   let source;
   try {
     // Forward the signed-in user's identity so products RLS checks the original photo.
-    const response = await fetch(SUPABASE_URL + "/rest/v1/products?" + filters, {
+    const table = media ? "online_product_media" : "products";
+    const response = await fetch(SUPABASE_URL + "/rest/v1/" + table + "?" + filters, {
       headers: { apikey: SUPABASE_ANON_KEY, Authorization: authorization },
       signal: AbortSignal.timeout(9000)
     });
     if (response.status === 401 || response.status === 403) return res.status(response.status).end();
     if (!response.ok) return res.status(502).end();
     const rows = await response.json();
-    source = rows[0]?.photo;
+    source = media ? rows[0]?.media_url : rows[0]?.photo;
   } catch (error) {
     return res.status(502).end();
   }

@@ -2943,6 +2943,15 @@ html[data-theme="dark"] .quick-start-grid strong {
   gap: 10px;
 }
 
+.online-product-pagination:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
 .online-product-card {
   min-height: 96px;
   display: grid;

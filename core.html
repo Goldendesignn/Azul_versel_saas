@@ -1793,7 +1793,7 @@
               <p>Seleciona os produtos e usa Modificar para adicionar descricao, imagens ou videos da ficha publica.</p>
             </div>
             <div class="online-products-actions">
-              <input type="text" class="form-input" id="online-product-search" placeholder="Pesquisar produto..." oninput="renderOnlineProductList()">
+              <input type="text" class="form-input" id="online-product-search" placeholder="Pesquisar produto..." oninput="renderOnlineProductList(true)">
               <button type="button" class="filter-btn" onclick="selectAllOnlineProducts(true)">Todos</button>
               <button type="button" class="filter-btn ghost" onclick="selectAllOnlineProducts(false)">Limpar</button>
             </div>
@@ -1801,6 +1801,11 @@
           <div class="online-products-list" id="online-products-list">
             <div class="empty">A carregar produtos...</div>
           </div>
+          <nav class="online-product-pagination" id="online-product-pagination" aria-label="Páginas dos produtos" hidden>
+            <button type="button" class="filter-btn ghost" id="online-product-page-prev" onclick="changeOnlineProductPage(-1)">Anterior</button>
+            <span id="online-product-page-status" aria-live="polite"></span>
+            <button type="button" class="filter-btn ghost" id="online-product-page-next" onclick="changeOnlineProductPage(1)">Seguinte</button>
+          </nav>
         </section>
 
         <section class="online-store-card online-tab-panel" id="online-panel-orders" style="display:none;">
