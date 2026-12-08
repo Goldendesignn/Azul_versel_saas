@@ -3119,6 +3119,7 @@ function mapSupabaseProduct(row) {
     supplier: row.supplier || "",
     mainSupplier: row.supplier || "",
     photo: row.photo || "",
+    deferredPhotoBytes: Number(row.deferred_photo_bytes) || 0,
     code: row.code || "",
     unit: normalizeMeasureUnit(row.unit || row.measure_unit || "unidade"),
     variation: row.variation || variations.join(" | "),
@@ -3235,24 +3236,13 @@ async function getProductsFromSupabase() {
   if (!organizationId) return [];
   var storeId = getActiveAzulStoreId();
 
-  var selectColumns = "id,name,category,supplier,purchase_price,sale_price,stock_warehouse,stock_shop,min_stock,created_at,code,variation,variations,photo,hidden_from_pos,unit";
   var result = await supabaseClient
-    .from("products")
-    .select(selectColumns)
+    .from("inventory_product_list")
+    .select("*")
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: false });
 
-  if (result.error) {
-    var msg = String(result.error.message || result.error || "").toLowerCase();
-    if (msg.indexOf("hidden_from_pos") >= 0 || msg.indexOf("schema cache") >= 0) {
-      result = await supabaseClient
-        .from("products")
-        .select("id,name,category,supplier,purchase_price,sale_price,stock_warehouse,stock_shop,min_stock,created_at,code,variation,variations,photo")
-        .eq("organization_id", organizationId)
-        .order("created_at", { ascending: false });
-    }
-    if (result.error) throw result.error;
-  }
+  if (result.error) throw result.error;
 
   var rows = result.data || [];
   if (usesSeparateStoreStock(storeId) && rows.length) {
@@ -3274,6 +3264,93 @@ async function getProductsFromSupabase() {
   }
 
   return rows.map(mapSupabaseProduct);
+}
+
+async function getInventoryProductPhoto(product, organizationId) {
+  if (!product.deferredPhotoBytes) return product.photo || "";
+  var result = await supabaseClient.from("products").select("photo")
+    .eq("organization_id", organizationId).eq("id", product.id).maybeSingle();
+  if (result.error) throw result.error;
+  return result.data?.photo || "";
+}
+
+function inventoryPhotoAttributes(product, source) {
+  if (source) return 'loading="lazy" decoding="async" src="' + escapeDespesaHtml(source) + '"';
+  if (product.deferredPhotoBytes) {
+    return 'data-inventory-photo="' + escapeDespesaHtml(product.id) + '"' +
+      ' data-photo-bytes="' + product.deferredPhotoBytes + '"';
+  }
+  return "";
+}
+
+var inventoryThumbnails = new Map();
+var inventoryThumbnailQueue = [];
+var inventoryThumbnailRequests = 0;
+var inventoryThumbnailObserver;
+
+function observeInventoryThumbnails(container) {
+  var images = container.querySelectorAll("img[data-inventory-photo]");
+  if (!images.length) return;
+  if (!("IntersectionObserver" in window)) {
+    inventoryThumbnailQueue.push(...images);
+    loadVisibleInventoryThumbnails();
+    return;
+  }
+  if (!inventoryThumbnailObserver) {
+    inventoryThumbnailObserver = new IntersectionObserver(function(entries, observer) {
+      entries.forEach(function(entry) {
+        if (!entry.isIntersecting) return;
+        observer.unobserve(entry.target);
+        inventoryThumbnailQueue.push(entry.target);
+      });
+      loadVisibleInventoryThumbnails();
+    });
+  }
+  images.forEach(function(image) { inventoryThumbnailObserver.observe(image); });
+}
+
+function loadVisibleInventoryThumbnails() {
+  while (inventoryThumbnailRequests < 2 && inventoryThumbnailQueue.length) {
+    var image = inventoryThumbnailQueue.shift();
+    if (!image.isConnected) continue;
+    inventoryThumbnailRequests++;
+    setInventoryThumbnail(image).finally(function() {
+      inventoryThumbnailRequests--;
+      loadVisibleInventoryThumbnails();
+    });
+  }
+}
+
+async function setInventoryThumbnail(image) {
+  var org = getAzulOrganizationId();
+  var product = image.dataset.inventoryPhoto;
+  var key = org + ":" + product + ":" + image.dataset.photoBytes;
+  try {
+    var cached = inventoryThumbnails.get(key);
+    var thumbnail = cached && cached.expires > Date.now() ? cached.image : null;
+    if (!thumbnail) {
+      var session = await supabaseClient.auth.getSession();
+      var token = session.data?.session?.access_token;
+      if (!token || !image.isConnected || org !== getAzulOrganizationId()) return;
+      var response = await fetch("/api/inventory-product-image?" + new URLSearchParams({ org: org, product: product }), {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!response.ok) return;
+      thumbnail = await response.blob();
+      if (inventoryThumbnails.size >= 60) inventoryThumbnails.delete(inventoryThumbnails.keys().next().value);
+      inventoryThumbnails.set(key, { image: thumbnail, expires: Date.now() + PRODUCT_CACHE_MS });
+    }
+    if (!image.isConnected || org !== getAzulOrganizationId() || image.dataset.inventoryPhoto !== product) return;
+    var preview = URL.createObjectURL(thumbnail);
+    image.addEventListener("load", function() { URL.revokeObjectURL(preview); }, { once: true });
+    image.addEventListener("error", function() { URL.revokeObjectURL(preview); }, { once: true });
+    delete image.dataset.inventoryPhoto;
+    image.src = preview;
+  } catch (error) {
+    // Photo availability must never block a stock or sales view.
+  }
 }
 
 function isServicesTableMissing(error) {
@@ -3454,7 +3531,7 @@ async function transferAllProductsToShop() {
 
   var productsResult = await supabaseClient
     .from("products")
-    .select("*")
+    .select("id,name,stock_shop,stock_warehouse")
     .eq("organization_id", organizationId)
     .gt("stock_warehouse", 0);
 
@@ -4274,7 +4351,7 @@ async function getDashboardDataFromSupabase(filters) {
 
   var productsResult = await supabaseClient
     .from("products")
-    .select("*")
+    .select("id,name,code,category,variation,supplier,stock_shop,stock_warehouse,min_stock,purchase_price")
     .eq("organization_id", organizationId);
 
   if (productsResult.error) throw productsResult.error;
@@ -4333,7 +4410,6 @@ async function getDashboardDataFromSupabase(filters) {
   var totalLucro = items.reduce(function(sum, item) {
     return sum + (Number(item.profit) || 0);
   }, 0);
-console.log(items);
   var topMap = {};
   items.forEach(function(item) {
     var name = item.product_name || "Produto";
@@ -4413,9 +4489,11 @@ var latestDespesas = expenseRows.slice(0, 5).map(function(row) {
     valor: Number(row.amount) || 0
   };
 });
-  var quickTreasury = await getDashboardQuickTreasuryFromSupabase(filters);
-  var debts = await getDashboardDebtsFromSupabase(filters);
-  var purchases = await getDashboardPurchasesFromSupabase(filters);
+  var [quickTreasury, debts, purchases] = await Promise.all([
+    getDashboardQuickTreasuryFromSupabase(filters),
+    getDashboardDebtsFromSupabase(filters),
+    getDashboardPurchasesFromSupabase(filters)
+  ]);
   var smartStock = getDashboardSmartStock(dashboardProductRows, items);
   var salesPerformance = getDashboardSalesPerformance(sales, items);
   var accountingSummary = getDashboardAccountingSummary(
@@ -7544,7 +7622,7 @@ dashboardLoadingTimer = setTimeout(function() {
   } catch (e) {
     console.error("Erro dashboard:", e);
     if (await handleAzulProtectedDataError(e, "Dashboard")) return;
-    toast("Erro dashboard: " + (e.message || e), "error");
+    toast(e.code === "57014" ? "O painel demorou a responder. Tente atualizar." : "Erro dashboard: " + (e.message || e), "error");
 
   } finally {
     if (requestId === dashboardRequestSeq) {
@@ -7586,7 +7664,6 @@ function buildProductSearchText(product) {
   product = product || {};
   return [
     product.name,
-    product.photo,
     product.code,
     product.category,
     product.mainSupplier,
@@ -7622,6 +7699,7 @@ function normalizeProductList(list) {
       entries: parseFloat(product.entries) || 0,
       exits: parseFloat(product.exits) || 0,
       photo: String(product.photo || ''),
+      deferredPhotoBytes: Number(product.deferredPhotoBytes) || 0,
       category: String(product.category || ''),
       code: String(product.code || ''),
       variation: String(product.variation || ''),
@@ -7736,11 +7814,12 @@ async function loadProducts(forceRefresh) {
     renderProductDependentViews();
     refreshProductHeavyViews();
     enrichProductsInBackground();
+    if (document.querySelector("#page-online.active")) renderOnlineProductList();
 
   } catch (e) {
     console.error("Erro Supabase produtos:", e);
     setVendaProductsLoading(false);
-    toast("Erro ao carregar produtos: " + (e.message || e), "error");
+    toast(e.code === "57014" ? "Os produtos demoraram a responder. Tente atualizar." : "Erro ao carregar produtos: " + (e.message || e), "error");
 
   } finally {
     productsLoading = false;
@@ -7860,7 +7939,7 @@ function applyfornNamePreset(index, value) {
   achatLines[index].category = achatLines[index].category || product.category || '';
   achatLines[index].variation = achatLines[index].variation || product.variation || '';
   achatLines[index].variations = achatLines[index].variations && achatLines[index].variations.length ? achatLines[index].variations : parseVariationList(product.variation || product.variations || []);
-  achatLines[index].photo = achatLines[index].photo || product.photo || '';
+  setCompraPresetPhoto(achatLines[index], product);
   achatLines[index].targetMargin = achatLines[index].targetMargin || product.targetMargin || '';
   achatLines[index].price = achatLines[index].price || product.purchasePrice || product.price || 0;
   achatLines[index].unit = normalizeMeasureUnit(achatLines[index].unit || product.unit || "unidade");
@@ -7877,7 +7956,7 @@ function applyCompraProductPreset(index, value) {
   achatLines[index].category = achatLines[index].category || product.category || '';
   achatLines[index].variation = achatLines[index].variation || product.variation || '';
   achatLines[index].variations = achatLines[index].variations && achatLines[index].variations.length ? achatLines[index].variations : parseVariationList(product.variation || product.variations || []);
-  achatLines[index].photo = achatLines[index].photo || product.photo || '';
+  setCompraPresetPhoto(achatLines[index], product);
   achatLines[index].targetMargin = achatLines[index].targetMargin || product.targetMargin || '';
   achatLines[index].price = achatLines[index].price || product.purchasePrice || product.price || 0;
   achatLines[index].unit = normalizeMeasureUnit(achatLines[index].unit || product.unit || "unidade");
@@ -7940,11 +8019,22 @@ async function prepareCompraPhoto(file) {
   });
 }
 
-async function handleCompraPhotoFile(event, index) {
+function setCompraPresetPhoto(line, product) {
+  if (line.photo || line.photoPreparation) return;
+  if (product.deferredPhotoBytes) {
+    setCompraLinePhoto(line, getInventoryProductPhoto(product, getAzulOrganizationId()));
+  } else {
+    line.photo = product.photo || "";
+  }
+}
+
+function handleCompraPhotoFile(event, index) {
   var file = event && event.target && event.target.files ? event.target.files[0] : null;
   var line = achatLines[index];
-  if (!file || !line) return;
-  var preparation = prepareCompraPhoto(file);
+  if (file && line) return setCompraLinePhoto(line, prepareCompraPhoto(file));
+}
+
+async function setCompraLinePhoto(line, preparation) {
   line.photoPreparation = preparation;
   renderCompraLines();
   try {
@@ -8015,6 +8105,7 @@ function loadSelectedProductProfile() {
   var purchasePrice = document.getElementById('product-profile-purchase-price');
   var margin = document.getElementById('product-profile-margin');
   var supplier = document.getElementById('product-profile-supplier');
+  if (photo) delete photo.dataset.inventoryPhotoPending;
   if (!product) {
     if (category) category.value = '';
     if (code) code.value = '';
@@ -8032,6 +8123,17 @@ function loadSelectedProductProfile() {
   if (margin) margin.value = product.targetMargin || '';
   if (supplier) supplier.value = product.mainSupplier || '';
   updateProductPhotoPreview(product.photo || '');
+  if (photo && product.deferredPhotoBytes && document.querySelector("#page-settings.active")) {
+    photo.dataset.inventoryPhotoPending = product.id;
+    getInventoryProductPhoto(product, getAzulOrganizationId()).then(function(source) {
+      if (photo.dataset.inventoryPhotoPending !== product.id || photo.value) return;
+      photo.value = source;
+      delete photo.dataset.inventoryPhotoPending;
+      updateProductPhotoPreview(source);
+    }).catch(function(error) {
+      console.warn("Foto do produto indisponível:", error);
+    });
+  }
 }
 
 function updateProductPhotoPreview(value) {
@@ -8073,6 +8175,11 @@ function saveProductProfileCard() {
   var select = document.getElementById('product-profile-select');
   if (!select || !select.value) {
     toast('Escolhe primeiro um produto.', 'error');
+    return;
+  }
+  var photo = document.getElementById('product-profile-photo');
+  if (photo?.dataset.inventoryPhotoPending && !photo.value) {
+    toast("A foto original ainda não está disponível. Volte a selecionar o produto ou escolha outra foto.", "error");
     return;
   }
   var btn = document.getElementById('product-profile-save-btn');
@@ -9554,6 +9661,16 @@ function openOnlineProductEditor(productId) {
 
   renderOnlineProductMediaEditor();
   if (overlay) overlay.style.display = "flex";
+  if (!onlineProductEditorState.media.length && product.deferredPhotoBytes) {
+    var editor = onlineProductEditorState;
+    getInventoryProductPhoto(product, getAzulOrganizationId()).then(function(source) {
+      if (editor !== onlineProductEditorState || editor.media.length || !source) return;
+      editor.media.push({ media_url: source, media_type: "image", sort_order: 0, is_main: true });
+      renderOnlineProductMediaEditor();
+    }).catch(function(error) {
+      console.warn("Foto do produto indisponível:", error);
+    });
+  }
 }
 
 function closeOnlineProductEditor() {
@@ -9906,9 +10023,9 @@ function renderOnlineProductList() {
     var safeName = escapeDespesaHtml(display.name || product.name || "");
     var safePhoto = escapeDespesaHtml(display.photo || "");
     var img = display.media && display.media.media_type === "video"
-      ? '<video src="' + safePhoto + '" muted playsinline preload="metadata"></video>'
-      : (safePhoto
-        ? '<img src="' + safePhoto + '" alt="' + safeName + '">'
+      ? '<video src="' + safePhoto + '" muted playsinline preload="none"></video>'
+      : (safePhoto || product.deferredPhotoBytes
+        ? '<img ' + inventoryPhotoAttributes(product, display.photo) + ' alt="' + safeName + '">'
         : '<div class="online-product-placeholder">' + escapeDespesaHtml(String(product.name || "A").charAt(0).toUpperCase()) + '</div>');
 
     return '<article class="online-product-card">' +
@@ -9928,6 +10045,7 @@ function renderOnlineProductList() {
       '</div>' +
     '</article>';
   }).join("");
+  observeInventoryThumbnails(list);
 }
 
 function syncOnlineProductSelection(input) {
@@ -11840,11 +11958,10 @@ function renderProds(list) {
     var low = p.stockBoutique > 0 && p.stockBoutique <= 3;
     var meta = parseVariationList(p.variation || p.variations);
     var safeName = escapeDespesaHtml(p.name || '');
-    var safePhoto = escapeDespesaHtml(p.photo || '');
     var div = document.createElement('div');
     div.className = 'prod-card' + (out ? ' out' : '');
     div.innerHTML =
-      '<img class="prod-img" src="' + safePhoto + '" alt="Produto">' +
+      '<img class="prod-img" ' + inventoryPhotoAttributes(p, p.photo) + ' alt="Produto">' +
       '<div class="prod-name" title="' + safeName + '">' + safeName + '</div>' +
       '<div class="prod-price" title="' + fmt(p.salePrice || p.price || 0) + '">' + fmt(p.salePrice || p.price || 0) + '</div>' +
       (meta && meta.some(function(item) { return item && item.trim() !== ''; })
@@ -11864,6 +11981,7 @@ function renderProds(list) {
 
     g.appendChild(div);
   });
+  observeInventoryThumbnails(g);
 }
 
 function switchSaleCatalog(mode) {
@@ -12303,8 +12421,8 @@ function renderRevProducts(list) {
       addToRevCart(product.id, stock);
     };
 
-    var img = product.photo
-      ? '<img src="' + escapeDespesaHtml(product.photo) + '" alt="Produto" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\';"><span class="reseller-product-placeholder" style="display:none;">A</span>'
+    var img = product.photo || product.deferredPhotoBytes
+      ? '<img ' + inventoryPhotoAttributes(product, product.photo) + ' alt="Produto" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\';"><span class="reseller-product-placeholder" style="display:none;">A</span>'
       : '<span class="reseller-product-placeholder">A</span>';
 
     card.innerHTML =
@@ -12321,6 +12439,7 @@ function renderRevProducts(list) {
 
     grid.appendChild(card);
   });
+  observeInventoryThumbnails(grid);
 }
 
 function filterRevProducts() {
@@ -13709,9 +13828,8 @@ function renderMobileCartPage() {
     ? '<div class="empty">Carrinho vazio</div>'
     : cart.map(function(item, index) {
         var product = (products || []).find(function(p) { return p.name === item.name; }) || {};
-        var img = product.photo || "";
-        var imgHtml = img
-          ? '<img class="mobile-cart-img" src="' + escapeDespesaHtml(img) + '" alt="">'
+        var imgHtml = product.photo || product.deferredPhotoBytes
+          ? '<img class="mobile-cart-img" ' + inventoryPhotoAttributes(product, product.photo) + ' alt="">'
           : '<div class="mobile-cart-img mobile-cart-img-empty"></div>';
         var subText = isServiceCartItem(item) ? "Servico sem stock" : "Stock loja: " + formatMeasureQuantity(item.stock || 0, item.unit);
         
@@ -13774,6 +13892,7 @@ function renderMobileCartPage() {
       '</div>' +
       '<button class="mobile-checkout-btn" onclick="confirmarVenda(); setTimeout(function(){ renderMobileCartPage(); renderMobileCartBar(); if(!cart.length) closeMobileCart(); }, 700);">Finalizar Compra</button>' +
     '</div>';
+  observeInventoryThumbnails(page);
 }
 
 
@@ -21111,7 +21230,7 @@ async function fetchSaleItemsBySaleIds(saleIds) {
   return allItems;
 }
 
-async function fetchPurchaseItemsByPurchaseIds(purchaseIds) {
+async function fetchPurchaseItemsByPurchaseIds(purchaseIds, columns) {
   var allItems = [];
   var ids = (purchaseIds || []).filter(Boolean);
 
@@ -21122,7 +21241,7 @@ async function fetchPurchaseItemsByPurchaseIds(purchaseIds) {
 
     var result = await supabaseClient
       .from("purchase_items")
-      .select("*")
+      .select(columns || "*")
       .in("purchase_id", chunk);
 
     if (result.error) throw result.error;
@@ -21161,7 +21280,7 @@ async function getInventoryMovementSummaryFromSupabase() {
 
   var purchaseItems = await fetchPurchaseItemsByPurchaseIds((purchasesResult.data || []).map(function(row) {
     return row.id;
-  }));
+  }), "product_id,product_name,quantity,corrected_at");
 
   purchaseItems.forEach(function(item) {
     if (item.corrected_at) return;
