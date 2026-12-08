@@ -1792,10 +1792,12 @@
               <div class="card-title">Produtos da vitrine</div>
               <p>Seleciona os produtos e usa Modificar para adicionar descricao, imagens ou videos da ficha publica.</p>
             </div>
-            <div class="online-products-actions">
-              <input type="text" class="form-input" id="online-product-search" placeholder="Pesquisar produto..." oninput="renderOnlineProductList(true)">
-              <button type="button" class="filter-btn" onclick="selectAllOnlineProducts(true)">Todos</button>
-              <button type="button" class="filter-btn ghost" onclick="selectAllOnlineProducts(false)">Limpar</button>
+            <div class="online-products-actions online-product-list-actions">
+              <input type="search" class="form-input" id="online-product-search" aria-label="Pesquisar produtos" placeholder="Pesquisar produto..." oninput="renderOnlineProductList(true)">
+              <div class="online-product-selection-actions">
+                <button type="button" class="filter-btn" onclick="selectAllOnlineProducts(true)">Todos</button>
+                <button type="button" class="filter-btn ghost" onclick="selectAllOnlineProducts(false)">Limpar</button>
+              </div>
             </div>
           </div>
           <div class="online-products-list" id="online-products-list">

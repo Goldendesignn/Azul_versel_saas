@@ -10040,24 +10040,28 @@ function renderOnlineProductList(resetPage) {
     var id = String(product.id || "");
     var checked = onlineSelectedProductIds[id] ? " checked" : "";
     var display = getOnlineProductDisplay(product);
-    var safeName = escapeDespesaHtml(display.name || product.name || "");
-    var safePhoto = escapeDespesaHtml(display.photo || "");
-    var img = display.media?.media_type === "video" && safePhoto
-      ? '<video src="' + safePhoto + '" muted playsinline preload="none"></video>'
-      : (safePhoto || product.deferredPhotoBytes || (display.media?.media_type === "image" && display.media.deferred_photo_bytes)
-        ? '<img ' + inventoryPhotoAttributes(product, display.photo, display.media) + ' alt="' + safeName + '">'
-        : '<div class="online-product-placeholder">' + escapeDespesaHtml(String(product.name || "A").charAt(0).toUpperCase()) + '</div>');
+    var name = display.name || product.name || "Produto";
+    var safeName = escapeDespesaHtml(name);
+    var checkId = "online-product-check-" + escapeDespesaHtml(id);
+    var imageMedia = display.media?.media_type === "image" ? display.media : null;
+    var imageAttributes = inventoryPhotoAttributes(product, imageMedia ? display.photo : product.photo, imageMedia);
+    var image = imageAttributes
+      ? '<img class="online-product-thumbnail" ' + imageAttributes + ' alt=""' +
+        ' onload="this.classList.add(\'is-ready\')" onerror="this.classList.remove(\'is-ready\')">'
+      : '';
 
     return '<article class="online-product-card">' +
-      '<label class="online-product-select">' +
-        img +
-        '<input class="online-product-check" type="checkbox" value="' + escapeDespesaHtml(id) + '"' + checked + ' onchange="syncOnlineProductSelection(this)">' +
+      '<label class="online-product-select" for="' + checkId + '">' +
+        '<span class="online-product-placeholder" aria-hidden="true">' + escapeDespesaHtml(name.charAt(0).toUpperCase()) + '</span>' +
+        image +
       '</label>' +
       '<div class="online-product-info">' +
         '<strong title="' + safeName + '">' + safeName + '</strong>' +
         renderOnlineProductAdminPrice(display) +
         '<small>' + escapeDespesaHtml(display.category) + ' | Loja: ' + (Number(product.stockBoutique) || 0) + ' | Media: ' + display.mediaCount + '</small>' +
       '</div>' +
+      '<input class="online-product-check" type="checkbox" id="' + checkId + '" aria-label="Selecionar ' + safeName +
+        '" value="' + escapeDespesaHtml(id) + '"' + checked + ' onchange="syncOnlineProductSelection(this)">' +
       '<div class="online-product-tools">' +
         (published.has(id) ?
           '<button type="button" class="filter-btn ghost" onclick="onlineSalesTools.openAdLink(\'' + escapeDespesaHtml(id) + '\')">Link para Meta Ads</button>' : '') +
