@@ -584,7 +584,8 @@ function renderProductDetail() {
     productMoney(productQuantity * price) + '</strong></div>';
   var addButton = '<button type="button" class="product-cart-add-button" id="productCartAddButton" onclick="addProductToPageCart()"' +
     (isOut ? ' disabled' : ' aria-label="Adicionar ao carrinho"') + '>' +
-    (isOut ? 'Produto esgotado' : '<span class="storefront-icon-label">' + storefrontIcons.svg("shopping-bag") + '<strong>Adicionar ao carrinho</strong></span>') + '</button>';
+    (isOut ? 'Produto esgotado' : '<span class="storefront-icon-label">' + storefrontIcons.svg("shopping-bag") +
+      '<strong>Adicionar<span class="product-cart-full-label"> ao carrinho</span></strong></span>') + '</button>';
   var buyButton = isOut ? '' : '<button type="button" class="product-buy-button" onclick="goToProductCheckout(true)"><span class="storefront-icon-label">Comprar agora' + storefrontIcons.svg("arrow-right") + '</span></button>';
   var purchaseNotice = '<p class="product-form-error product-purchase-notice" id="productFormError" role="alert"></p>';
   var productMeta = '<div class="product-meta-line">' +

@@ -4788,10 +4788,8 @@ function openMobileMenu() {
   if (typeof closeMobileCart === "function") closeMobileCart();
 
   var achatSummary = document.getElementById("mobileCompraSummary");
-  var achatAddBtn = document.getElementById("mobileCompraAddBtn");
 
   if (achatSummary) achatSummary.style.display = "none";
-  if (achatAddBtn) achatAddBtn.style.display = "none";
 
   document.body.classList.add("mobile-nav-open");
 }
@@ -14797,19 +14795,6 @@ function ensureMobileCompraControls() {
   var page = document.getElementById("page-achat");
   if (!page) return;
 
-  if (!document.getElementById("mobileCompraAddBtn")) {
-    var addBtn = document.createElement("button");
-    addBtn.id = "mobileCompraAddBtn";
-    addBtn.className = "mobile-achat-add-btn";
-    addBtn.type = "button";
-    addBtn.textContent = "+";
-    addBtn.onclick = function() {
-      addCompraLine();
-      renderMobileCompraSummary();
-    };
-    page.appendChild(addBtn);
-  }
-
   if (!document.getElementById("mobileCompraSummary")) {
     var summary = document.createElement("div");
     summary.id = "mobileCompraSummary";
@@ -14834,9 +14819,7 @@ function renderMobileCompraSummary() {
   ensureMobileCompraControls();
 
   var summary = document.getElementById("mobileCompraSummary");
-  var addBtn = document.getElementById("mobileCompraAddBtn");
-
-  if (!summary || !addBtn) return;
+  if (!summary) return;
 
   var achatPage = document.getElementById("page-achat");
   var panelNovo = document.getElementById("achat-panel-novo");
@@ -14849,12 +14832,10 @@ function renderMobileCompraSummary() {
 
   if (!isVisible) {
     summary.style.display = "none";
-    addBtn.style.display = "none";
     return;
   }
 
   summary.style.display = "grid";
-  addBtn.style.display = "grid";
 
   summary.innerHTML =
     '<div>' +

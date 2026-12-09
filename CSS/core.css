@@ -7214,14 +7214,24 @@ html[data-theme="dark"] .sales-analytics-card {
    
 /* ===== MOBILE PURCHASE EXPERIENCE ===== */
 
-.mobile-achat-summary,
-.mobile-achat-add-btn {
+.achat-add-product {
+  margin-bottom: 14px;
+  padding: 7px 16px;
+  border: 1px dashed var(--blue);
+  border-radius: 7px;
+  background: var(--surface2);
+  color: var(--blue);
+  font: 600 12px "DM Sans", sans-serif;
+  cursor: pointer;
+}
+
+.mobile-achat-summary {
   display: none;
 }
 
 @media (max-width: 820px) {
   #page-achat {
-    padding-bottom: 92px;
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
   }
 
   #achat-panel-novo > .section-title {
@@ -7237,10 +7247,6 @@ html[data-theme="dark"] .sales-analytics-card {
     display: none;
   }
 
-  #achat-panel-novo > button[onclick="addCompraLine()"] {
-    display: none;
-  }
-
   #achat-panel-novo > button.form-submit {
     display: none;
   }
@@ -7253,19 +7259,21 @@ html[data-theme="dark"] .sales-analytics-card {
     display: none !important;
   }
 
-  .mobile-achat-add-btn {
+  .achat-add-product {
     position: fixed;
     right: 18px;
-    bottom: 88px;
+    bottom: calc(88px + env(safe-area-inset-bottom));
     z-index: 122;
-    width: 58px;
-    height: 58px;
+    min-height: 44px;
+    max-width: calc(100% - 88px);
+    margin: 0;
+    padding: 8px 14px;
     border: none;
-    border-radius: 50%;
+    border-radius: 999px;
     background: var(--blue);
-    color: #fff;
-    font-size: 30px;
-    font-weight: 800;
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: 700;
     box-shadow: 0 12px 30px rgba(0,0,0,0.22);
     display: grid;
     place-items: center;
@@ -7280,7 +7288,7 @@ html[data-theme="dark"] .sales-analytics-card {
     min-height: 74px;
     background: #006b5f;
     color: #fff;
-    padding: 12px 16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 12px;
@@ -7378,16 +7386,11 @@ html[data-theme="dark"] .sales-analytics-card {
 }
 
 /* Fix: ocultar controlos de compra mobile no desktop */
-#mobileCompraAddBtn,
 #mobileCompraSummary {
   display: none !important;
 }
 
 @media (max-width: 820px) {
-  #mobileCompraAddBtn {
-    display: grid !important;
-  }
-
   #mobileCompraSummary {
     display: grid !important;
   }
@@ -10827,7 +10830,7 @@ html[data-erp-locked="1"] body > :not(#erpLockOverlay) {
 /* Compra mobile: couleur du theme + cache quand menu ouvert */
 @media (max-width: 820px) {
   body.mobile-nav-open #mobileCompraSummary,
-  body.mobile-nav-open #mobileCompraAddBtn {
+  body.mobile-nav-open .achat-add-product {
     display: none !important;
   }
 
@@ -10841,10 +10844,6 @@ html[data-erp-locked="1"] body > :not(#erpLockOverlay) {
     color: var(--blue) !important;
   }
 
-  .mobile-achat-add-btn {
-    background: var(--blue) !important;
-    color: #fff !important;
-  }
 }
 /* Correcao mobile da tabela de pagamentos de compra */
 @media (max-width: 820px) {
