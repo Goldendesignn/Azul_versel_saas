@@ -6,6 +6,7 @@ var productItem = null;
 var productStoreProducts = [];
 var productQuantity = 1;
 var productSelectedVariation = "";
+var productAddAfterSize = false;
 var productSizeRefresh = 0;
 var productSelectedMediaIndex = 0;
 var productPageCart = [];
@@ -585,7 +586,7 @@ function renderProductDetail() {
   var addButton = '<button type="button" class="product-cart-add-button" id="productCartAddButton" onclick="addProductToPageCart()"' +
     (isOut ? ' disabled' : ' aria-label="Adicionar ao carrinho"') + '>' +
     (isOut ? 'Produto esgotado' : '<span class="storefront-icon-label">' + storefrontIcons.svg("shopping-bag") +
-      '<strong>Adicionar<span class="product-cart-full-label"> ao carrinho</span></strong></span>') + '</button>';
+      '<strong><span class="product-cart-action-label">Adicionar</span><span class="product-cart-full-label"> ao carrinho</span></strong></span>') + '</button>';
   var buyButton = isOut ? '' : '<button type="button" class="product-buy-button" onclick="goToProductCheckout(true)"><span class="storefront-icon-label">Comprar agora' + storefrontIcons.svg("arrow-right") + '</span></button>';
   var purchaseNotice = '<p class="product-form-error product-purchase-notice" id="productFormError" role="alert"></p>';
   var productMeta = '<div class="product-meta-line">' +
@@ -710,6 +711,10 @@ function selectProductVariation(label) {
   if (sizeError) sizeError.textContent = "";
   updateProductWhatsAppLink();
   setProductFormError("");
+  if (productAddAfterSize && productSelectedVariation) {
+    productAddAfterSize = false;
+    addProductToPageCart(false, true);
+  }
 }
 
 function changeProductQuantity(delta) {
@@ -741,21 +746,24 @@ function getCurrentProductCartItem() {
   };
 }
 
-function validateProductChoiceForCart() {
+function validateProductChoiceForCart(addAfterSize) {
   if (!productItem) return false;
   var variations = storefrontVariations(productItem);
   if (variations.length && !productSelectedVariation) {
+    productAddAfterSize = !!addAfterSize;
     var sizeError = document.getElementById("productSizeError");
-    if (sizeError) sizeError.textContent = "Escolha um tamanho para continuar.";
+    if (sizeError) sizeError.textContent = addAfterSize
+      ? "Escolha um tamanho para adicionar ao carrinho."
+      : "Escolha um tamanho para continuar.";
     focusProductSizes();
     return false;
   }
   return true;
 }
 
-function addProductToPageCart(checkout) {
-  if (!checkout && productItem) window.storefrontAnalytics?.track("add_click", productItem.id);
-  if (!validateProductChoiceForCart()) return false;
+function addProductToPageCart(checkout, afterSize) {
+  if (!checkout && !afterSize && productItem) window.storefrontAnalytics?.track("add_click", productItem.id);
+  if (!validateProductChoiceForCart(!checkout)) return false;
 
   loadProductPageCartFromStorage();
   var item = getCurrentProductCartItem();
@@ -969,13 +977,16 @@ function renderProductCartState(justAdded) {
 
   var status = document.getElementById("productCartStatus");
   var button = document.getElementById("productCartAddButton");
+  var label = button.querySelector(".product-cart-action-label");
   status.textContent = "Adicionado ao carrinho. " + qty + (qty === 1 ? " produto." : " produtos.");
   button.classList.add("just-added");
+  if (label) label.textContent = "Adicionado";
   var icon = button.querySelector("use");
   if (icon) icon.setAttribute("href", storefrontIcons.href("check"));
   clearTimeout(productCartFeedbackTimer);
   productCartFeedbackTimer = setTimeout(function() {
     button.classList.remove("just-added");
+    if (label) label.textContent = "Adicionar";
     if (icon) icon.setAttribute("href", storefrontIcons.href("shopping-bag"));
   }, 1600);
 }
@@ -1035,7 +1046,19 @@ async function loadProductPage(retry) {
     renderProductDetail();
     loadProductPromotions();
     storefrontMeta.activate(productStore, productItem);
-    if (choosingSize) focusProductSizes();
+    if (choosingSize) {
+      var addingFromCatalogue = productParam("adicionar") === "1";
+      if (addingFromCatalogue) {
+        var productUrl = new URL(window.location.href);
+        productUrl.searchParams.delete("adicionar");
+        history.replaceState(history.state, "", productUrl);
+      }
+      if (addingFromCatalogue && Number(productItem.stock_shop) > 0 && !productSelectedVariation) {
+        validateProductChoiceForCart(true);
+      } else {
+        focusProductSizes();
+      }
+    }
     else if (["#detalhes", "#informacoes", "#entrega", "#similares"].includes(window.location.hash)) {
       document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
     }

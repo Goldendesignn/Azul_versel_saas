@@ -998,14 +998,19 @@ function addShopProduct(id) {
   if (shopOrderPending) return;
   var product = findShopProduct(id);
   if (!product) return;
-  var needsSize = storefrontVariations(product).length > 0;
+  var sizes = storefrontVariations(product);
+  var needsSize = sizes.length > 1;
   window.storefrontAnalytics?.track("add_click", id, needsSize);
   if (needsSize) {
     saveShopBrowseState();
-    window.location.href = shopProductUrl(id) + "#tamanhos";
+    var url = new URL(shopProductUrl(id));
+    url.searchParams.set("adicionar", "1");
+    url.hash = "tamanhos";
+    window.location.href = url.toString();
     return;
   }
 
+  var size = sizes[0] || "";
   var qty = getTempQty(id);
   var stock = Number(product.stock_shop) || 0;
 
@@ -1020,7 +1025,7 @@ function addShopProduct(id) {
   }
 
   var existing = shopCart.find(function(item) {
-    return String(item.id) === String(id) && !item.variation;
+    return String(item.id) === String(id) && item.variation === size;
   });
 
   if (existing) {
@@ -1031,7 +1036,7 @@ function addShopProduct(id) {
       name: product.name || "",
       code: product.code || "",
       photo: getShopProductCartPhoto(product),
-      variation: "",
+      variation: size,
       price: Number(product.sale_price) || 0,
       qty: qty
     });

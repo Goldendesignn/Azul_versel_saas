@@ -1486,6 +1486,7 @@
   .storefront-page .product-cart-add-button { display: grid; place-items: center; background: var(--storefront-tint); color: var(--blue2); }
   .storefront-page .product-cart-full-label { display: none; }
   .storefront-page .product-cart-add-button.just-added { background: var(--surface2); }
+  .storefront-page .product-cart-add-button.just-added .storefront-icon { display: none; }
   .storefront-page body:has(.product-purchase-actions) .product-page-shell { padding-bottom: var(--mobile-dock-clearance); }
 }
 
