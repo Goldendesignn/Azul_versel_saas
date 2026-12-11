@@ -1244,6 +1244,7 @@ function showShopOrder(order, phone, trackingKey) {
     (trackingUrl ? "\n\nAcompanhar encomenda: " + trackingUrl : ""));
   confirmation.hidden = false;
   receipt.focus();
+  return link;
 }
 
 function trackShopCheckoutStart() {
@@ -1348,7 +1349,7 @@ async function submitShopCheckout(event) {
     }
 
     var order = data.order;
-    showShopOrder(order, phone, attempt.trackingKey);
+    var whatsappLink = showShopOrder(order, phone, attempt.trackingKey);
     shopCart = [];
     shopCheckoutTracked = false;
     renderShopCart();
@@ -1360,10 +1361,11 @@ async function submitShopCheckout(event) {
 
     var orderData = storefrontMeta.commerce(contents, order.total);
     storefrontMeta.track("OrderPlaced", orderData, String(order.id), true);
-    document.getElementById("shopOrderWhatsApp").onclick = function() {
+    whatsappLink.onclick = function() {
       window.storefrontAnalytics?.track("whatsapp_order", null, true);
       storefrontMeta.track("WhatsAppClick", orderData, String(order.id), true);
     };
+    whatsappLink.click();
   } catch (error) {
     console.error("Erro ao registar encomenda:", error);
     setShopFormError("Não foi possível confirmar a resposta. Tente novamente para recuperar a mesma encomenda.");
