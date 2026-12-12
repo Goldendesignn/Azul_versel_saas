@@ -1717,6 +1717,27 @@
 
               <section class="form-group online-wide" id="online-meta-settings" aria-labelledby="online-meta-title">
                 <h3 id="online-meta-title" class="form-label">Meta Ads</h3>
+                <div class="online-meta-catalogue form-group">
+                  <h4>Catálogo de produtos Meta</h4>
+                  <p class="online-store-status">Sincronize os artigos publicados com foto, preço e disponibilidade.</p>
+                  <p id="online-meta-catalogue-unavailable" class="online-store-status">Ative e guarde a loja para gerar o link.</p>
+                  <div id="online-meta-catalogue-source" class="form-group" hidden>
+                    <label class="form-label" for="online-meta-catalogue-url">Link do catálogo para a Meta</label>
+                    <input type="url" class="form-input" id="online-meta-catalogue-url" readonly spellcheck="false">
+                    <div class="online-store-actions">
+                      <button type="button" class="filter-btn" onclick="copyOnlineMetaCatalogueLink()">Copiar link do catálogo</button>
+                      <a class="filter-btn ghost" href="https://business.facebook.com/commerce/" target="_blank" rel="noopener noreferrer">Abrir Gestor de Comércio</a>
+                    </div>
+                    <details class="online-meta-guide">
+                      <summary>Como sincronizar</summary>
+                      <ol>
+                        <li>Abra o seu catálogo de produtos no Gestor de Comércio da Meta.</li>
+                        <li>Em <strong>Fontes de dados</strong>, adicione um <strong>Feed de dados</strong> e escolha a opção para usar um URL.</li>
+                        <li>Cole o link, defina a moeda <strong>AOA</strong> e programe uma atualização. A Meta consulta o link para importar os novos artigos e atualizar os preços e o stock.</li>
+                      </ol>
+                    </details>
+                  </div>
+                </div>
                 <details class="online-meta-guide">
                   <summary class="filter-btn ghost">Guia de integração</summary>
                   <ol>

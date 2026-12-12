@@ -1,4 +1,7 @@
 {
+  "functions": {
+    "api/meta-catalogue.js": { "maxDuration": 30 }
+  },
   "headers": [
     {
       "source": "/sw.js",

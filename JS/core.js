@@ -9342,6 +9342,19 @@ function updateOnlineStoreLink(settings) {
 
   onlineStoreLink = settings && settings.active ? getOnlineStorePublicUrl(settings) : "";
 
+  var catalogueSource = document.getElementById("online-meta-catalogue-source");
+  if (catalogueSource) {
+    var catalogueUrl = "";
+    if (onlineStoreLink && settings.slug) {
+      var feed = new URL("/api/meta-catalogue", onlineStoreLink);
+      feed.searchParams.set("loja", settings.slug);
+      catalogueUrl = feed.href;
+    }
+    document.getElementById("online-meta-catalogue-url").value = catalogueUrl;
+    document.getElementById("online-meta-catalogue-unavailable").hidden = !!catalogueUrl;
+    catalogueSource.hidden = !catalogueUrl;
+  }
+
   if (linkBox) {
     linkBox.textContent = onlineStoreLink || "Ativa e guarda a loja para gerar o link publico.";
     linkBox.title = onlineStoreLink || "";
@@ -10369,6 +10382,19 @@ async function copyOnlineStoreLink() {
     toast("Link da loja copiado.", "success");
   } catch (e) {
     toast("Nao foi possivel copiar o link.", "error");
+  }
+}
+
+async function copyOnlineMetaCatalogueLink() {
+  var field = document.getElementById("online-meta-catalogue-url");
+  if (!field?.value) return;
+  try {
+    await navigator.clipboard.writeText(field.value);
+    toast("Link do catálogo copiado.", "success");
+  } catch (error) {
+    field.focus();
+    field.select();
+    toast("Selecione Copiar para guardar o link do catálogo.", "error");
   }
 }
 
