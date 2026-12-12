@@ -879,13 +879,14 @@ function renderShopProductCard(product, globalIndex) {
     var status = getShopStockStatus(product);
     var isOut = status.className === "is-out";
     var image = renderShopProductMedia(product, name, globalIndex);
-    var offer = isOut ? null : storefrontPromotions.productOffer(shopPromotions, product, "shop");
+    var offer = storefrontPromotions.productOffer(shopPromotions, product, shopOfferId());
 
     return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '">' +
       '<div class="shop-product-media-wrap">' +
         image +
         (isShopProductPromo(product) ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(product.sale_price, getShopRegularPrice(product)) + '</span>' : '') +
         '<span class="shop-stock-badge ' + status.className + '">' + shopEscape(status.label) + '</span>' +
+        storefrontPromotions.cardBadge(offer) +
       '</div>' +
       '<div class="shop-product-info">' +
         '<strong title="' + name + '">' + name + '</strong>' +

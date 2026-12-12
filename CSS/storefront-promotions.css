@@ -265,6 +265,41 @@ button.storefront-offer-action { cursor: pointer; }
 .storefront-campaign-products p:empty { display: none; }
 .storefront-page .storefront-offer-card-note { color: var(--blue2); font-weight: 650; white-space: normal; }
 
+.storefront-campaign-card-badge {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-start: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-inline-size: calc(100% - 16px);
+  padding: 5px 8px;
+  border: 1px solid #f3cb78;
+  border-radius: 7px;
+  background: #fff1cd;
+  color: #543207;
+  font-size: clamp(11px, 1.8vw, 13px);
+  font-weight: 750;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.storefront-campaign-card-badge .storefront-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.storefront-campaign-card-badge > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 .storefront-offer-stock {
   margin: 6px 0 0;
   color: var(--blue2);

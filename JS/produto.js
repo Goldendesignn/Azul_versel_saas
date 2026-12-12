@@ -469,6 +469,7 @@ function renderSimilarProducts() {
             image +
             (isProductPromo(item) ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(item.sale_price, getProductRegularPrice(item)) + '</span>' : '') +
             '<span class="shop-stock-badge ' + stockStatus.className + '">' + productEscape(stockStatus.label) + '</span>' +
+            '<span data-similar-campaign-product="' + id + '"></span>' +
           '</div>' +
           '<div class="shop-product-info">' +
             '<strong title="' + name + '">' + name + '</strong>' +
@@ -734,6 +735,12 @@ function renderProductPromotions() {
   if (!stock) return;
   stock.textContent = storefrontPromotions.stock(productPromotions, productItem);
   stock.hidden = !stock.textContent;
+  var selected = storefrontPromotions.id(productParam("oferta"));
+  root.querySelectorAll("[data-similar-campaign-product]").forEach(function(node) {
+    var item = productStoreProducts.find(function(row) { return row.id === node.dataset.similarCampaignProduct; });
+    var offer = item && storefrontPromotions.productOffer(productPromotions, item, selected);
+    node.innerHTML = storefrontPromotions.cardBadge(offer);
+  });
   root.querySelectorAll("[data-campaign-slot]").forEach(function(node) {
     var slot = node.dataset.campaignSlot;
     var offer = Number(productItem.stock_shop) > 0 && storefrontPromotions.offersAt(productPromotions,slot,productItem)[0];

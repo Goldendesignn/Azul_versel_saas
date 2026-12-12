@@ -53,9 +53,11 @@ var storefrontPromotions = (function() {
     var r = offer.rules;
     if (offer.kind === "stock") return "Aviso de stock até " + r.threshold + " unidades";
     if (offer.kind === "shipping") return r.minimum > 0 ? "Entrega grátis a partir de " + currency(r.minimum) : "Entrega grátis nas zonas elegíveis";
-    if (r.mode === "kit") return r.products.length + " artigos por " + currency(r.value);
+    var minimum = r.minimum > 0 ? " · Carrinho mínimo de " + currency(r.minimum) : "";
+    if (r.mode === "kit") return r.products.length + " artigos do conjunto por " + currency(r.value) + minimum;
     var amount = r.mode === "percent" ? money(r.value) + "%" : currency(r.value);
-    return (offer.kind === "bundle" ? "A partir de " + r.quantity + " artigos · " : "") + amount + " de desconto no carrinho";
+    return (offer.kind === "bundle" ? "A partir de " + r.quantity + " artigos elegíveis · " : "") +
+      amount + " de desconto no carrinho" + minimum;
   }
 
   function choice(value, choices, fallback) {
@@ -180,11 +182,27 @@ var storefrontPromotions = (function() {
       (images ? '<div class="storefront-offer-media' + (image(rules.image) && image(d.secondImage) ? ' has-pair' : '') + '" aria-hidden="true">' + images + '</div>' : '') +
       '</article></div>';
   }
-  function productOffer(offers, product, placement) {
-    return offers.find(function(row) {
-      return ["sale","flash","bundle"].includes(row.kind) &&
-        ["both",placement].includes(row.rules.placement) && matches(row, product);
-    });
+  function productOffer(offers, product, selectedId) {
+    if (!(Number(product.stock_shop) > 0)) return;
+    var featured;
+    var priority = -1;
+    for (var offer of offers) {
+      if (!["sale","flash","bundle"].includes(offer.kind) || !matches(offer, product)) continue;
+      if (offer.rules.mode === "kit" && !offer.rules.products.includes(String(product.id))) continue;
+      if (offer.id === selectedId) return offer;
+      var banner = design(offer);
+      if (banner.slots.length && banner.priority > priority) {
+        featured = offer;
+        priority = banner.priority;
+      }
+    }
+    return featured;
+  }
+  function cardBadge(offer) {
+    if (!offer) return "";
+    return '<span class="storefront-campaign-card-badge" title="' + escape(offer.name + " · " + offerTerms(offer)) + '">' +
+      storefrontIcons.svg(offer.kind === "flash" ? "zap" : "tag") +
+      '<span>' + escape(offer.name) + '</span></span>';
   }
   function offersAt(offers, slot, product) {
     return offers.filter(function(offer) {
@@ -260,5 +278,5 @@ var storefrontPromotions = (function() {
   }
   return { id:id, code:code, image:image, matches:matches, escape:escape, currency:currency, passParams:passParams,
     load:load, paintBanner:paintBanner, stock:stock, offerTerms:offerTerms, design:design, fonts:fonts, slots:slots,
-    offersAt:offersAt, productOffer:productOffer, tick:tick };
+    offersAt:offersAt, productOffer:productOffer, cardBadge:cardBadge, tick:tick };
 }());
