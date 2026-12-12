@@ -47,3 +47,14 @@
 
 
 .storefront-meta-preferences[hidden], .storefront-meta-notice[hidden] { display: none; }
+
+.shop-cart-privacy .storefront-meta-preferences {
+  margin: 8px auto 12px;
+}
+
+.shop-cart-privacy .storefront-meta-notice {
+  position: static;
+  max-width: none;
+  margin: 0 0 12px;
+  box-shadow: none;
+}

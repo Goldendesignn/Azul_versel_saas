@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0b3d91">
   <title>Loja Azul</title>
+  <link rel="preconnect" href="https://nekxpfooskfxeafbpjqp.supabase.co">
   <script>
     (function() {
       function param(name) {
@@ -38,12 +39,13 @@
           .then(function(response) {
             if (!response.ok) return null;
             var photo = response.headers.get("X-Azul-Lead-Image");
-            if (photo && photo.indexOf("/api/storefront-image?") === 0) {
+            if (photo && param("checkout") !== "1") {
               var preload = document.createElement("link");
               preload.rel = "preload";
               preload.as = "image";
               preload.fetchPriority = "high";
-              preload.href = photo + "&size=" + window.azulStorefrontImageSize;
+              preload.href = photo.startsWith("/api/storefront-image?")
+                ? photo + "&size=" + window.azulStorefrontImageSize : photo;
               document.head.append(preload);
             }
             return response.json();
@@ -68,7 +70,6 @@
   <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="stylesheet" href="CSS/storefront-icons.css">
   <link rel="stylesheet" href="CSS/storefront-delivery.css">
-  <link rel="preconnect" href="https://nekxpfooskfxeafbpjqp.supabase.co" crossorigin>
   <script src="JS/supabase.js" defer></script>
   <script src="JS/storefront.js" defer></script>
   <script src="JS/storefront-icons.js" defer></script>
@@ -201,6 +202,7 @@
             <label for="shopCustomerLandmark">Ponto de referência <span>(opcional)</span></label>
             <input type="text" id="shopCustomerLandmark" maxlength="80">
           </form>
+          <div class="shop-cart-privacy" id="shopCartPrivacy"></div>
           <div class="shop-order-confirmation" id="shopOrderConfirmation" hidden>
             <p id="shopOrderReceipt" role="status" tabindex="-1"></p>
             <a class="shop-order-tracking-link" id="shopOrderTracking" hidden><span class="storefront-icon-label"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#package"></use></svg>Acompanhar encomenda</span></a>

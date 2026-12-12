@@ -29,13 +29,16 @@ var storefrontAnalytics = (function() {
   function landingSource() {
     var query = new URLSearchParams(location.search);
     var tagged = sourceFor(query.get("utm_source"));
-    if (tagged) return { source: tagged, external: true };
     if (document.referrer) {
       try {
         var referrer = new URL(document.referrer);
-        if (referrer.origin === location.origin) {
-          return { source: "unknown", internal: true };
-        } else {
+        if (referrer.origin === location.origin &&
+            /^\/(loja|produto)\.html$/.test(referrer.pathname) &&
+            referrer.searchParams.get("org") === query.get("org") &&
+            referrer.searchParams.get("loja") === query.get("loja")) {
+          return { source: tagged || "unknown", internal: true };
+        }
+        if (!tagged) {
           var host = referrer.hostname.toLowerCase();
           if (/(^|\.)facebook\.com$|^fb\.me$/.test(host)) return { source: "facebook", external: true };
           if (/(^|\.)instagram\.com$/.test(host)) return { source: "instagram", external: true };
@@ -45,6 +48,7 @@ var storefrontAnalytics = (function() {
         }
       } catch (error) {}
     }
+    if (tagged) return { source: tagged, external: true };
     return { source: query.has("fbclid") ? "meta" : "direct", external: query.has("fbclid") };
   }
 

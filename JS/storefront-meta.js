@@ -15,6 +15,7 @@ var storefrontMeta = (function() {
   var metaInput;
   var metaPrompt;
   var preferenceButtons;
+  var preferencesHost;
   var editingPreferences;
   var pageProduct;
 
@@ -106,7 +107,7 @@ var storefrontMeta = (function() {
     try {
       var previous = JSON.parse(sessionStorage.getItem(preferenceKey + ":campaign") || "{}");
       var click = campaign.get("fbclid");
-      if (/^[A-Za-z0-9_-]{1,512}$/.test(click || "")) {
+      if (/^[A-Za-z0-9_-]{1,512}$/.test(click || "") && previous.fbc?.split(".")[3] !== click) {
         previous = { fbc: "fb.1." + landingTime + "." + click };
       }
       ["campaign_id", "adset_id", "ad_id"].forEach(function(key) {
@@ -182,6 +183,11 @@ var storefrontMeta = (function() {
     preferenceButtons[1].textContent = editing ? "Guardar escolhas" : "Aceitar publicidade";
   }
 
+  function mountPreferences(host) {
+    preferencesHost = host;
+    if (notice) (host || document.body).append(trackingLink, notice);
+  }
+
   function createPreferences() {
     trackingLink = document.createElement("button");
     trackingLink.className = "storefront-meta-preferences";
@@ -232,7 +238,7 @@ var storefrontMeta = (function() {
       notice.appendChild(button);
       return button;
     });
-    document.body.append(trackingLink, notice);
+    mountPreferences(preferencesHost);
   }
 
   function activate(store, product) {
@@ -261,5 +267,6 @@ var storefrontMeta = (function() {
     }
   }
 
-  return { activate: activate, track: track, commerce: commerce, attribution: attribution };
+  return { activate: activate, track: track, commerce: commerce, attribution: attribution,
+    mountPreferences: mountPreferences };
 })();

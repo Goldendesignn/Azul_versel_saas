@@ -200,16 +200,23 @@ var storefrontPromotions = (function() {
     });
     return rule ? "Restam " + money(quantity) + (quantity === 1 ? " unidade" : " unidades") : "";
   }
-  function passParams(url) {
+  function passParams(url, sharedLink) {
     var query = new URLSearchParams(location.search);
     var offer = id(query.get("oferta"));
     var coupon = code(query.get("cupao"));
     if (offer) url.searchParams.set("oferta",offer);
     if (coupon) url.searchParams.set("cupao",coupon);
-    ["utm_source","utm_medium","utm_campaign","campaign_id"].forEach(function(key) {
+    if (sharedLink || url.origin !== location.origin) return url;
+    ["utm_source","utm_medium","utm_campaign"].forEach(function(key) {
       var value = query.get(key);
       if (value && value.length <= 150) url.searchParams.set(key,value);
     });
+    ["campaign_id","adset_id","ad_id"].forEach(function(key) {
+      var value = query.get(key);
+      if (/^[0-9]{1,32}$/.test(value || "")) url.searchParams.set(key,value);
+    });
+    var click = query.get("fbclid");
+    if (/^[A-Za-z0-9_-]{1,512}$/.test(click || "")) url.searchParams.set("fbclid",click);
     return url;
   }
   async function load(org) {

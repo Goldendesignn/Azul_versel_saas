@@ -184,14 +184,14 @@ function applyProductBranding(store) {
     : (store.store_name || "Loja Azul");
 }
 
-function productPageUrl(productId) {
+function productPageUrl(productId, sharedLink) {
   var url = new URL("produto.html", window.location.href);
   var org = productParam("org");
   var slug = productParam("loja");
   if (org) url.searchParams.set("org", org);
   if (slug) url.searchParams.set("loja", slug);
   url.searchParams.set("produto", productId);
-  return storefrontPromotions.passParams(url).toString();
+  return storefrontPromotions.passParams(url, sharedLink).toString();
 }
 
 function getProductWhatsAppUrl() {
@@ -227,7 +227,7 @@ function getProductWhatsAppUrl() {
     return ["sale","flash","bundle"].includes(offer.kind) && storefrontPromotions.matches(offer, productItem);
   });
   if (!outOfStock && (coupon || promotion)) message.push("Podem confirmar a oferta " + (coupon || promotion.name) + "?");
-  message.push(productPageUrl(productItem.id));
+  message.push(productPageUrl(productItem.id, true));
   return "https://wa.me/" + phone + "?text=" + encodeURIComponent(message.filter(Boolean).join("\n"));
 }
 

@@ -2,6 +2,7 @@ const { SUPABASE_URL, SUPABASE_ANON_KEY } = require("../JS/supabase.js");
 const { storefrontVariations, storefrontCatalogueMainMedia, storefrontProductMediaRows } = require("../JS/storefront.js");
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const publicStoreAssets = new URL("/storage/v1/object/public/online-store-assets/", SUPABASE_URL).href;
 
 module.exports = async function storefrontData(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -50,7 +51,11 @@ module.exports = async function storefrontData(req, res) {
   if (lead) {
     const media = product ? storefrontProductMediaRows(lead)[0] : storefrontCatalogueMainMedia(lead);
     const image = media?.type === "video" ? "" : (media?.url || lead.photo || "");
-    if (/^\/api\/storefront-image\?[\x21-\x7e]{1,300}$/.test(image)) res.setHeader("X-Azul-Lead-Image", image);
+    if (typeof image === "string" &&
+        (/^\/api\/storefront-image\?[\x21-\x7e]{1,300}$/.test(image) ||
+         (image.startsWith(publicStoreAssets) && /^[\x21-\x7e]{1,600}$/.test(image)))) {
+      res.setHeader("X-Azul-Lead-Image", image);
+    }
   }
   if (req.method === "GET" && data.ok && fresh === null && (!product || storefrontVariations(item).length)) {
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");

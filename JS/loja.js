@@ -1379,7 +1379,10 @@ async function submitShopCheckout(event) {
 
 function openShopCart() {
   var cart = document.getElementById("shopCart");
-  if (!cart.open) cart.showModal();
+  if (!cart.open) {
+    storefrontMeta.mountPreferences(document.getElementById("shopCartPrivacy"));
+    cart.showModal();
+  }
   queueShopPromoQuote(false, true);
 }
 
@@ -1447,6 +1450,7 @@ document.addEventListener("DOMContentLoaded", function() {
     });
   }
   var cart = document.getElementById("shopCart");
+  cart.addEventListener("close", function() { storefrontMeta.mountPreferences(); });
   cart.addEventListener("click", function(event) {
     if (event.target === cart) cart.close();
   });
