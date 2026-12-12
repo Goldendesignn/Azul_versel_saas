@@ -4,6 +4,9 @@ var onlineBannerStudio = (function() {
   var editor;
   var root;
   var badgeRoot;
+  var badgeDrafts = [];
+  var badgeIndex = 0;
+  var lastBadgeOptions = "";
   var lastPreview = "";
   var lastBadgePreview = "";
   var previewEnd = 0;
@@ -117,6 +120,14 @@ var onlineBannerStudio = (function() {
   function makeBadgeForm() {
     var icons = [["auto","Automático"],["none","Sem ícone"]].concat(Object.entries(storefrontIcons.names));
     badgeRoot.innerHTML =
+      '<div class="campaign-badge-toolbar">' +
+        '<label id="campaign-badge-select-label">Selo a editar<select class="form-input" id="campaign-badge-select"></select></label>' +
+        '<div class="banner-preview-tools">' +
+          '<button type="button" data-badge-action="add">Adicionar selo</button>' +
+          '<button type="button" data-badge-action="duplicate">Duplicar selo</button>' +
+          '<button type="button" data-badge-action="remove">Remover este selo</button>' +
+        '</div><small id="campaign-badge-count" class="online-field-help" role="status"></small>' +
+      '</div><div class="banner-settings-group" id="campaign-badge-item">' +
       field("cardBadge.visibility","Mostrar o selo","select",[
         ["auto","Automático"],["show","Mostrar também sem faixa"],["hide","Ocultar selo"]
       ]) +
@@ -144,8 +155,8 @@ var onlineBannerStudio = (function() {
         ["none","Sem animação"],["fade","Aparecer"],["rise","Subir"],["pulse","Pulsar"]
       ])) +
       '<div class="banner-preview-tools">' +
-      '<button type="button" data-badge-replay>Repetir animação</button>' +
-      '<button type="button" data-badge-reset>Repor estilo inicial</button></div>';
+      '<button type="button" data-badge-action="replay">Repetir animação</button>' +
+      '<button type="button" data-badge-action="reset">Repor estilo inicial</button></div></div>';
   }
 
   function readPath(object,key) { return key.split(".").reduce(function(root,name) { return root[name]; },object); }
@@ -162,6 +173,54 @@ var onlineBannerStudio = (function() {
       if (input.type === "checkbox") input.checked = value;
       else input.value = value;
     });
+  }
+  function readFields(section,d) {
+    section.querySelectorAll("[data-banner-field]").forEach(function(input) {
+      var current = readPath(d,input.dataset.bannerField);
+      writePath(d,input.dataset.bannerField,input.type === "checkbox" ? input.checked :
+        typeof current === "number" ? Number(input.value) : input.value);
+      if (input.type === "range") input.nextElementSibling.textContent = input.value;
+    });
+  }
+
+  function chooseBadge(index) {
+    badgeIndex = index;
+    if (badgeDrafts[index]) setFields(badgeRoot,{cardBadge:badgeDrafts[index]});
+    id("badge-select").value = String(index);
+  }
+
+  function updateBadgeOptions() {
+    var count = badgeDrafts.length;
+    var choices = options(badgeDrafts.map(function(badge,index) {
+      return [index,"Selo " + (index + 1) + (badge.text.trim() ? " · " + badge.text.trim() : "")];
+    }));
+    if (lastBadgeOptions !== choices) {
+      lastBadgeOptions = choices;
+      id("badge-select").innerHTML = choices;
+      id("badge-select").value = String(badgeIndex);
+    }
+    id("badge-select-label").hidden = !count;
+    id("badge-item").hidden = !count;
+    var status = count + " de " + promo.maxCardBadges + " selos";
+    if (id("badge-count").textContent !== status) id("badge-count").textContent = status;
+    badgeRoot.querySelector('[data-badge-action="add"]').disabled = count >= promo.maxCardBadges;
+    badgeRoot.querySelector('[data-badge-action="duplicate"]').disabled = !count || count >= promo.maxCardBadges;
+    badgeRoot.querySelector('[data-badge-action="remove"]').disabled = !count;
+  }
+
+  function addBadge(duplicate) {
+    var defaults = promo.design({rules:{}}).cardBadges[0];
+    var positions = [[0,100],[0,0],[100,100],[100,0],[0,50],[100,50]];
+    var position = positions.find(function(coords) {
+      return !badgeDrafts.some(function(badge) {
+        return Math.abs(badge.x - coords[0]) < 25 && Math.abs(badge.y - coords[1]) < 22;
+      });
+    }) || positions[badgeDrafts.length];
+    var badge = duplicate ? Object.assign({},badgeDrafts[badgeIndex]) : defaults;
+    badge.x = position[0];
+    badge.y = position[1];
+    badgeDrafts.push(badge);
+    chooseBadge(badgeDrafts.length - 1);
   }
   function refreshIconChoices() {
     function normalized(value) { return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
@@ -242,11 +301,22 @@ var onlineBannerStudio = (function() {
       lastBadgePreview = "";
       onInput();
     });
+    id("badge-select").addEventListener("change",function(event) {
+      chooseBadge(Number(event.target.value));
+    });
     badgeRoot.addEventListener("click",function(event) {
-      if (event.target.hasAttribute("data-badge-reset")) setFields(badgeRoot,promo.design({rules:{}}));
-      else if (!event.target.hasAttribute("data-badge-replay")) return;
+      var action = event.target.dataset.badgeAction;
+      if (!action) return;
+      if ((action === "add" || action === "duplicate") && badgeDrafts.length < promo.maxCardBadges) addBadge(action === "duplicate");
+      if (action === "remove") {
+        badgeDrafts.splice(badgeIndex,1);
+        chooseBadge(Math.max(0,Math.min(badgeIndex,badgeDrafts.length - 1)));
+      }
+      if (action === "reset") setFields(badgeRoot,{cardBadge:promo.design({rules:{}}).cardBadges[0]});
       lastBadgePreview = "";
       onInput();
+      if (action === "add" || action === "duplicate") badgeRoot.querySelector('[data-banner-field="cardBadge.text"]').focus();
+      if (action === "remove") (badgeDrafts.length ? id("badge-select") : badgeRoot.querySelector('[data-badge-action="add"]')).focus();
     });
     id("form").addEventListener("invalid",function(event) {
       var panel = event.target.closest("[data-banner-panel]")?.dataset.bannerPanel;
@@ -301,7 +371,9 @@ var onlineBannerStudio = (function() {
     previewEnd = Date.now()+2*3600000+18000;
     var d = promo.design(offer);
     setFields(root,d);
-    setFields(badgeRoot,d);
+    badgeDrafts = d.cardBadges;
+    chooseBadge(0);
+    updateBadgeOptions();
     iconTarget = "ctaIcon";
     id("icon-search").value = "";
     refreshIconChoices();
@@ -316,12 +388,9 @@ var onlineBannerStudio = (function() {
 
   function read(kind) {
     var d = promo.design({rules:{}});
-    editor.querySelectorAll("[data-banner-field]").forEach(function(input) {
-      var current = readPath(d,input.dataset.bannerField);
-      writePath(d,input.dataset.bannerField,input.type === "checkbox" ? input.checked :
-        typeof current === "number" ? Number(input.value) : input.value);
-      if (input.type === "range") input.nextElementSibling.textContent = input.value;
-    });
+    readFields(root,d);
+    if (badgeDrafts[badgeIndex]) readFields(badgeRoot,{cardBadge:badgeDrafts[badgeIndex]});
+    d.cardBadges = badgeDrafts.map(function(badge) { return Object.assign({},badge); });
     d.slots = Array.from(root.querySelectorAll("[name=campaign_banner_slots]:checked"),function(input) { return input.value; })
       .filter(function(slot) { return kind !== "shipping" || !slot.startsWith("product-"); });
     d.secondImage = id("image-alt").value.trim();
@@ -336,17 +405,21 @@ var onlineBannerStudio = (function() {
     var open = editor.dataset.bannerEditorMode === "badge";
     id("badge-preview").hidden = !open;
     if (!open) return;
-    var badge = d.cardBadge;
-    badgeRoot.querySelector('[data-field-for="cardBadge.from"]').hidden = badge.fill === "transparent";
-    badgeRoot.querySelector('[data-field-for="cardBadge.to"]').hidden = badge.fill !== "linear";
-    badgeRoot.querySelector('[data-field-for="cardBadge.angle"]').hidden = badge.fill !== "linear";
-    var content = storefrontIcons.svg("image") + promo.cardBadge(offer);
+    updateBadgeOptions();
+    var badge = d.cardBadges[badgeIndex];
+    if (badge) {
+      badgeRoot.querySelector('[data-field-for="cardBadge.from"]').hidden = badge.fill === "transparent";
+      badgeRoot.querySelector('[data-field-for="cardBadge.to"]').hidden = badge.fill !== "linear";
+      badgeRoot.querySelector('[data-field-for="cardBadge.angle"]').hidden = badge.fill !== "linear";
+    }
+    var content = storefrontIcons.svg("image") + promo.cardBadges(offer,true);
     if (lastBadgePreview !== content) {
       lastBadgePreview = content;
       id("badge-example").innerHTML = content;
     }
-    id("badge-preview-status").textContent = badge.visibility === "hide" ? "Selo oculto." :
-      badge.visibility === "auto" && !d.slots.length ? "Com estas opções, aparece ao abrir o link da campanha." : "";
+    id("badge-preview-status").textContent = !badge ? "Adicione um selo para o posicionar no produto." :
+      badge.visibility === "hide" ? "O selo selecionado está oculto." :
+      badge.visibility === "auto" && !d.slots.length ? "O selo selecionado aparece ao abrir o link da campanha." : "";
   }
 
   function paint(offer) {

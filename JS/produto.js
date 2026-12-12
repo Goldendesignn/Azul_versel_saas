@@ -739,7 +739,7 @@ function renderProductPromotions() {
   root.querySelectorAll("[data-similar-campaign-product]").forEach(function(node) {
     var item = productStoreProducts.find(function(row) { return row.id === node.dataset.similarCampaignProduct; });
     var offer = item && storefrontPromotions.productOffer(productPromotions, item, selected);
-    node.innerHTML = storefrontPromotions.cardBadge(offer);
+    node.innerHTML = storefrontPromotions.cardBadges(offer, offer?.id === selected);
   });
   root.querySelectorAll("[data-campaign-slot]").forEach(function(node) {
     var slot = node.dataset.campaignSlot;

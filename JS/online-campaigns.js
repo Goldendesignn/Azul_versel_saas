@@ -150,7 +150,7 @@
     if (row.kind === "stock") return "Aparece quando os artigos atingem o limite de stock";
     var design = storefrontPromotions.design(row);
     var placements = design.slots.map(function(slot) { return storefrontPromotions.slots[slot]; });
-    if (design.cardBadge.visibility === "show") placements.push("Selo nos produtos");
+    if (design.cardBadges.some(function(badge) { return badge.visibility === "show"; })) placements.push("Selos nos produtos");
     return placements.length ? "Visível em " + placements.join(" · ") : "Visível pelo link da campanha e no carrinho";
   }
 

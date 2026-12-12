@@ -494,6 +494,15 @@ button.storefront-offer-action { cursor: pointer; }
 .banner-field output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .banner-field input[type="checkbox"] { align-self: start; }
 
+.campaign-badge-toolbar {
+  display: grid;
+  gap: 7px;
+  padding-block-end: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.campaign-badge-toolbar .banner-preview-tools { margin: 0; }
+.campaign-badge-toolbar button:disabled { opacity: .55; cursor: default; }
+
 .campaign-badge-preview-card {
   width: min(100%, 184px);
   margin-inline: auto;
