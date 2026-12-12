@@ -762,8 +762,7 @@ function applyShopPayload(data, filter) {
   ensureShopPromotions();
   if (!shopCartOpenedFromUrl && shopParam("cart") === "open") {
     shopCartOpenedFromUrl = true;
-    openShopCart();
-    if (shopCart.length && shopParam("checkout") === "1") document.getElementById("shopCustomerArea").focus();
+    openShopCart(shopParam("checkout") === "1");
   }
 }
 
@@ -898,7 +897,7 @@ function renderShopProductCard(product, globalIndex) {
       '</div>' +
       '<div class="shop-product-actions">' +
         '<a class="shop-view-btn" data-product-id="' + id + '" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label storefront-icon-label">Ver produto' + storefrontIcons.svg("arrow-right") + '</span></a>' +
-        '<button type="button" class="shop-add-card-btn" onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' +
+        '<button type="button" class="shop-add-card-btn" data-cart-add onclick="addShopProduct(\'' + id + '\')"' + (isOut ? ' disabled' : '') + '>' +
           (isOut ? 'Esgotado' : '<span class="storefront-icon-label">' + storefrontIcons.svg("plus") + 'Adicionar</span>') + '</button>' +
       '</div>' +
     '</article>';
@@ -1000,7 +999,7 @@ function changeShopQty(id, delta) {
 }
 
 function addShopProduct(id) {
-  if (shopOrderPending) return;
+  if (shopOrderPending || storefrontCartNotice.recentlyAdded(id)) return;
   var product = findShopProduct(id);
   if (!product) return;
   var sizes = storefrontVariations(product);
@@ -1033,18 +1032,19 @@ function addShopProduct(id) {
     return String(item.id) === String(id) && item.variation === size && !item.try_on_sizes?.length;
   });
 
+  var added = {
+    id: product.id,
+    name: product.name || "Produto",
+    code: product.code || "",
+    photo: getShopProductCartPhoto(product),
+    variation: size,
+    price: Number(product.sale_price) || 0,
+    qty: qty
+  };
   if (existing) {
     existing.qty += qty;
   } else {
-    shopCart.push({
-      id: product.id,
-      name: product.name || "",
-      code: product.code || "",
-      photo: getShopProductCartPhoto(product),
-      variation: size,
-      price: Number(product.sale_price) || 0,
-      qty: qty
-    });
+    shopCart.push(added);
   }
 
   var qtyEl = document.getElementById("shop-qty-" + id);
@@ -1052,6 +1052,8 @@ function addShopProduct(id) {
   renderShopCart();
   flashShopCartSummary();
   document.getElementById("shopCartFeedback").textContent = product.name + " adicionado ao carrinho.";
+  storefrontCartNotice.show(id, added, (qty > 1 ? qty + " × " : "") + shopMoney(added.price),
+    openShopCart, function() { openShopCart(true); });
   window.storefrontAnalytics?.track("cart_add", product.id);
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([
     { id: product.id, qty: qty, price: product.sale_price }
@@ -1417,12 +1419,14 @@ async function submitShopCheckout(event) {
   }
 }
 
-function openShopCart() {
+function openShopCart(checkout) {
+  storefrontCartNotice.hide();
   var cart = document.getElementById("shopCart");
   if (!cart.open) {
     storefrontMeta.mountPreferences(document.getElementById("shopCartPrivacy"));
     cart.showModal();
   }
+  if (checkout && shopCart.length) document.getElementById("shopCustomerArea").focus();
   queueShopPromoQuote(false, true);
 }
 

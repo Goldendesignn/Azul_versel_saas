@@ -37,6 +37,93 @@ function storefrontRenderCartCount(id, quantity) {
   badge.classList.toggle("has-items", quantity > 0);
 }
 
+var storefrontCartNotice = (function() {
+  var notice;
+  var actions;
+  var trigger;
+  var lastKey;
+  var lastAddedAt = -Infinity;
+
+  function hide() {
+    if (!notice || notice.hidden) return;
+    var restoreFocus = notice.contains(document.activeElement) && trigger?.isConnected;
+    notice.hidden = true;
+    notice.querySelector("img").addEventListener("error", function(event) {
+      var photo = event.currentTarget;
+      photo.hidden = true;
+      photo.nextElementSibling.hidden = false;
+    });
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+
+  function mount() {
+    notice = document.createElement("aside");
+    notice.className = "storefront-cart-notice";
+    notice.setAttribute("aria-label", "Artigo adicionado ao carrinho");
+    notice.innerHTML =
+      '<div class="storefront-cart-notice-item">' +
+        '<span class="storefront-cart-notice-photo" aria-hidden="true"><img alt="" decoding="async">' +
+          '<span hidden>' + storefrontIcons.svg("shopping-bag") + '</span></span>' +
+        '<div class="storefront-cart-notice-copy">' +
+          '<span class="storefront-cart-notice-status">' + storefrontIcons.svg("circle-check") + 'Adicionado ao carrinho</span>' +
+          '<strong class="storefront-cart-notice-name"></strong>' +
+          '<span class="storefront-cart-notice-meta"></span>' +
+        '</div>' +
+        '<button type="button" class="storefront-cart-notice-close" data-cart-notice-action="close" aria-label="Fechar aviso">' +
+          storefrontIcons.svg("x") + '</button>' +
+      '</div>' +
+      '<div class="storefront-cart-notice-actions">' +
+        '<button type="button" data-cart-notice-action="cart">' + storefrontIcons.svg("shopping-bag") + 'Ver carrinho</button>' +
+        '<button type="button" data-cart-notice-action="checkout">Finalizar compra' + storefrontIcons.svg("arrow-right") + '</button>' +
+      '</div>';
+    notice.hidden = true;
+    notice.addEventListener("click", function(event) {
+      var action = event.target.closest("[data-cart-notice-action]")?.dataset.cartNoticeAction;
+      if (!action) return;
+      hide();
+      actions[action]?.();
+    });
+    document.addEventListener("click", function(event) {
+      if (!notice.contains(event.target) && !event.target.closest("[data-cart-add]")) hide();
+    }, true);
+    document.addEventListener("keydown", function(event) {
+      if (event.key === "Escape" && !notice.hidden) hide();
+    });
+    window.addEventListener("pagehide", hide);
+    document.body.appendChild(notice);
+  }
+
+  function show(key, item, price, openCart, checkout) {
+    lastKey = key;
+    lastAddedAt = performance.now();
+    if (!notice) mount();
+    actions = { cart: openCart, checkout: checkout };
+    if (!notice.contains(document.activeElement)) trigger = document.activeElement;
+
+    var photo = notice.querySelector("img");
+    photo.hidden = !item.photo;
+    if (item.photo) photo.src = item.photo;
+    else photo.removeAttribute("src");
+    photo.nextElementSibling.hidden = !!item.photo;
+    var name = notice.querySelector(".storefront-cart-notice-name");
+    name.title = name.textContent = item.name;
+    var meta = [price];
+    if (item.variation) meta.push("Tam. " + item.variation);
+    if (item.try_on_sizes?.length) meta.push("Prova: " + item.try_on_sizes.join(", "));
+    notice.querySelector(".storefront-cart-notice-meta").textContent = meta.join(" · ");
+    notice.hidden = false;
+    if (trigger?.matches(":focus-visible")) {
+      notice.querySelector('[data-cart-notice-action="cart"]').focus({ preventScroll: true });
+    }
+  }
+
+  function recentlyAdded(key) {
+    return lastKey === key && performance.now() - lastAddedAt < 700;
+  }
+
+  return { show: show, hide: hide, recentlyAdded: recentlyAdded };
+}());
+
 function storefrontTryOnSizes(values, preferredSize) {
   if (!Array.isArray(values)) return [];
   var result = [];

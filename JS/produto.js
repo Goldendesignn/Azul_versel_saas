@@ -651,7 +651,7 @@ function renderProductDetail() {
     '<button type="button" id="productQuantityIncrease" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade">' + storefrontIcons.svg("plus") + '</button></div></fieldset>';
   var orderTotal = '<div class="product-order-summary"><span>Subtotal</span><strong id="productOrderTotal">' +
     productMoney(productQuantity * price) + '</strong></div>';
-  var addButton = '<button type="button" class="product-cart-add-button" id="productCartAddButton" onclick="addProductToPageCart()"' +
+  var addButton = '<button type="button" class="product-cart-add-button" id="productCartAddButton" data-cart-add onclick="addProductToPageCart()"' +
     (isOut ? ' disabled' : ' aria-label="Adicionar ao carrinho"') + '>' +
     (isOut ? 'Produto esgotado' : '<span class="storefront-icon-label">' + storefrontIcons.svg("shopping-bag") +
       '<strong><span class="product-cart-action-label">Adicionar</span><span class="product-cart-full-label"> ao carrinho</span></strong></span>') + '</button>';
@@ -847,12 +847,16 @@ function getProductCartUnitsToBring(productId) {
 }
 
 function addProductToPageCart(checkout, afterSize) {
-  if (!checkout && !afterSize && productItem) window.storefrontAnalytics?.track("add_click", productItem.id);
-  if (!validateProductChoiceForCart(!checkout)) return false;
+  if (!validateProductChoiceForCart(!checkout)) {
+    if (!checkout && !afterSize && productItem) window.storefrontAnalytics?.track("add_click", productItem.id);
+    return false;
+  }
 
-  loadProductPageCartFromStorage();
   var item = getCurrentProductCartItem();
   var key = productCartItemKey(item);
+  if (!checkout && storefrontCartNotice.recentlyAdded(key)) return false;
+  if (!checkout && !afterSize) window.storefrontAnalytics?.track("add_click", item.product_id);
+  loadProductPageCartFromStorage();
   var existing = productPageCart.find(function(cartItem) {
     return productCartItemKey(cartItem) === key;
   });
@@ -896,6 +900,10 @@ function addProductToPageCart(checkout, afterSize) {
   updateProductDelivery(false);
   saveProductPageCartToStorage();
   renderProductCartState(!checkout);
+  if (!checkout) {
+    storefrontCartNotice.show(key, item, (item.quantity > 1 ? item.quantity + " × " : "") + productMoney(item.price),
+      openProductCartPopup, goToProductCheckout);
+  }
   window.storefrontAnalytics?.track("cart_add", item.product_id, !!checkout);
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([item], item.quantity * item.price));
   return true;
@@ -934,6 +942,7 @@ function ensureProductCartPopup() {
 }
 
 function openProductCartPopup() {
+  storefrontCartNotice.hide();
   loadProductPageCartFromStorage();
   var popup = ensureProductCartPopup();
   renderProductCartState();
@@ -974,7 +983,7 @@ function toggleProductHeaderCart() {
 
 function goToProductCheckout(buyCurrent) {
   loadProductPageCartFromStorage();
-  if ((buyCurrent || !productPageCart.length) && !addProductToPageCart(buyCurrent)) return;
+  if (buyCurrent ? !addProductToPageCart(true) : !productPageCart.length) return;
   var url = new URL(productCartUrl());
   url.searchParams.set("checkout", "1");
   window.location.href = url.toString();
