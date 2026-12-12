@@ -429,6 +429,43 @@ textarea {
   font-size: 13px;
 }
 
+.product-try-on {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.product-try-on summary {
+  color: var(--blue);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.product-try-on p {
+  margin: 9px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.product-try-on-options {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.product-try-on .product-variation-option input:disabled {
+  cursor: not-allowed;
+}
+
+.product-try-on .product-variation-option input:disabled + span,
+.product-quantity button:disabled,
+.product-cart-popup-actions button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
 .product-size-status {
   margin: 14px 0 18px;
   font-size: 14px;

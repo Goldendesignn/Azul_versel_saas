@@ -6,6 +6,7 @@ var productItem = null;
 var productStoreProducts = [];
 var productQuantity = 1;
 var productSelectedVariation = "";
+var productSelectedTryOnSizes = [];
 var productAddAfterSize = false;
 var productSizeRefresh = 0;
 var productSelectedMediaIndex = 0;
@@ -124,12 +125,14 @@ function getProductCartStorageKey() {
 function normalizeProductCartRows(rows) {
   if (!Array.isArray(rows)) return [];
   return rows.map(function(row) {
+    var variation = row.variation || "";
     return {
       product_id: row.product_id || row.id || "",
       name: row.name || "",
       code: row.code || "",
       photo: row.photo || "",
-      variation: row.variation || "",
+      variation: variation,
+      try_on_sizes: storefrontTryOnSizes(row.try_on_sizes, variation),
       quantity: Number(row.quantity || row.qty) || 0,
       price: Number(row.price) || 0
     };
@@ -156,6 +159,7 @@ function saveProductPageCartToStorage() {
         code: item.code,
         photo: item.photo,
         variation: item.variation,
+        try_on_sizes: item.try_on_sizes,
         price: Number(item.price) || 0,
         qty: Number(item.quantity) || 0,
         quantity: Number(item.quantity) || 0
@@ -204,6 +208,11 @@ function getProductWhatsAppUrl() {
   var outOfStock = Number(productItem.stock_shop) <= 0;
   var message = ["Olá! Tenho interesse em " + name + reference + "."];
   if (productSelectedVariation) message.push("Tamanho/opção: " + productSelectedVariation + ".");
+  var tryOnSizes = getProductTryOnSizes();
+  if (tryOnSizes.length) {
+    message.push("Tamanhos para experimentar na entrega: " +
+      [productSelectedVariation].concat(tryOnSizes).join(", ") + ".");
+  }
   if (!outOfStock) {
     var price = Number(productItem.sale_price) || 0;
     message.push("Quantidade: " + productQuantity,
@@ -527,6 +536,64 @@ function updateProductSectionLinks() {
   });
 }
 
+function productTryOnLimit() {
+  if (productStore?.storefront_preferences?.try_on_sizes_enabled !== true) return 0;
+  var stock = Math.floor(Number(productItem?.stock_shop) || 0);
+  return Math.max(0, Math.min(2, stock - 1, storefrontVariations(productItem).length - 1));
+}
+
+function getProductTryOnSizes() {
+  var limit = productTryOnLimit();
+  if (!limit || !productSelectedVariation || productQuantity !== 1) return [];
+  var sizes = storefrontTryOnSizes(productSelectedTryOnSizes, productSelectedVariation);
+  return storefrontVariations(productItem).filter(function(label) { return sizes.includes(label); }).slice(0, limit);
+}
+
+function renderProductTryOn(variations) {
+  if (!productTryOnLimit()) return "";
+  return '<details class="product-try-on" id="productTryOn"' + (getProductTryOnSizes().length ? ' open' : '') + '>' +
+    '<summary>Experimentar tamanhos na entrega</summary>' +
+    '<p id="productTryOnHelp"></p>' +
+    '<fieldset class="product-try-on-options" aria-describedby="productTryOnHelp">' +
+      '<legend class="storefront-visually-hidden">Tamanhos adicionais para experimentar</legend>' +
+      '<div class="product-variation-list">' + variations.map(function(label) {
+        var escaped = productEscape(label);
+        return '<label class="product-variation-option"><input type="checkbox" name="product-try-on-size" value="' + escaped +
+          '" onchange="selectProductTryOnSize(this)"><span>' + escaped + '</span></label>';
+      }).join("") + '</div>' +
+    '</fieldset></details>';
+}
+
+function updateProductTryOnOptions() {
+  var selected = getProductTryOnSizes();
+  productSelectedTryOnSizes = selected;
+  var picker = document.getElementById("productTryOn");
+  if (picker) {
+    var limit = productTryOnLimit();
+    var hint = limit === 1 ? "Escolhe mais um tamanho." : "Escolhe até dois tamanhos adicionais.";
+    var help = document.getElementById("productTryOnHelp");
+    help.textContent = !productSelectedVariation ? "Escolhe primeiro o teu tamanho preferido." :
+      productQuantity !== 1 ? "Disponível para encomendas de uma unidade deste artigo." :
+        hint + " Pagas apenas a unidade que fica contigo.";
+    picker.querySelectorAll("input").forEach(function(input) {
+      var preferred = input.value.toLowerCase() === productSelectedVariation.toLowerCase();
+      input.checked = selected.includes(input.value);
+      input.disabled = preferred || !productSelectedVariation || productQuantity !== 1 ||
+        (!input.checked && selected.length >= limit);
+      input.parentElement.hidden = preferred;
+    });
+  }
+  var increase = document.getElementById("productQuantityIncrease");
+  if (increase) increase.disabled = selected.length > 0;
+}
+
+function selectProductTryOnSize(input) {
+  if (input.checked) productSelectedTryOnSizes.push(input.value);
+  else productSelectedTryOnSizes = productSelectedTryOnSizes.filter(function(size) { return size !== input.value; });
+  updateProductTryOnOptions();
+  updateProductWhatsAppLink();
+}
+
 function renderProductDetail() {
   var container = document.getElementById("productDetail");
   if (!container || !productItem) return;
@@ -580,7 +647,7 @@ function renderProductDetail() {
   var quantityControl = '<fieldset class="product-fieldset"><legend>Quantidade</legend>' +
     '<div class="product-quantity"><button type="button" onclick="changeProductQuantity(-1)" aria-label="Diminuir quantidade">' + storefrontIcons.svg("minus") + '</button>' +
     '<strong id="productQuantity">' + productQuantity + '</strong>' +
-    '<button type="button" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade">' + storefrontIcons.svg("plus") + '</button></div></fieldset>';
+    '<button type="button" id="productQuantityIncrease" onclick="changeProductQuantity(1)" aria-label="Aumentar quantidade">' + storefrontIcons.svg("plus") + '</button></div></fieldset>';
   var orderTotal = '<div class="product-order-summary"><span>Subtotal</span><strong id="productOrderTotal">' +
     productMoney(productQuantity * price) + '</strong></div>';
   var addButton = '<button type="button" class="product-cart-add-button" id="productCartAddButton" onclick="addProductToPageCart()"' +
@@ -636,6 +703,7 @@ function renderProductDetail() {
           '<legend>Tamanhos / opções</legend>' + (guide ? '<button type="button" class="product-size-guide-link" onclick="document.getElementById(\'productSizeGuideDialog\').showModal()"><span class="storefront-icon-label">' + storefrontIcons.svg("ruler") + 'Guia de tamanhos</span></button>' : '') +
           '<div class="product-variation-list">' + variationOptions + '</div>' +
           '<p class="product-size-error" id="productSizeError" role="alert"></p>' +
+          renderProductTryOn(variations) +
           (whatsappUrl && !isOut ? '<a class="product-size-help" id="productWhatsAppHelp" href="' + productEscape(whatsappUrl) +
             '" target="_blank" rel="noopener noreferrer" onclick="trackProductWhatsAppClick()">Dúvidas sobre o tamanho?</a>' : '') +
           '</fieldset>' : '') +
@@ -652,6 +720,7 @@ function renderProductDetail() {
       '</div>' : '') +
     '<div class="storefront-campaign-region" data-campaign-slot="product-end" hidden></div>' + similar;
   updateProductSectionLinks();
+  updateProductTryOnOptions();
   storefrontObserveImages(container);
   updateProductDelivery(false);
   renderProductPromotions();
@@ -709,16 +778,17 @@ function selectProductVariation(label) {
   productSelectedVariation = label || "";
   var sizeError = document.getElementById("productSizeError");
   if (sizeError) sizeError.textContent = "";
+  updateProductTryOnOptions();
   updateProductWhatsAppLink();
   setProductFormError("");
   if (productAddAfterSize && productSelectedVariation) {
     productAddAfterSize = false;
-    addProductToPageCart(false, true);
+    if (!document.getElementById("productTryOn")?.open) addProductToPageCart(false, true);
   }
 }
 
 function changeProductQuantity(delta) {
-  if (!productItem) return;
+  if (!productItem || (delta > 0 && getProductTryOnSizes().length)) return;
   var next = Math.max(1, productQuantity + Number(delta || 0));
   if (productStore && productStore.show_stock) {
     var stock = Number(productItem.stock_shop) || 0;
@@ -730,6 +800,7 @@ function changeProductQuantity(delta) {
   var total = document.getElementById("productOrderTotal");
   if (qty) qty.textContent = String(productQuantity);
   if (total) total.textContent = productMoney(productQuantity * (Number(productItem.sale_price) || 0));
+  updateProductTryOnOptions();
   updateProductDelivery(false);
 }
 
@@ -741,6 +812,7 @@ function getCurrentProductCartItem() {
     code: productItem.code || "",
     photo: storefrontCartThumbnail(photo && photo.url),
     variation: productSelectedVariation || "",
+    try_on_sizes: getProductTryOnSizes(),
     quantity: productQuantity,
     price: Number(productItem.sale_price) || 0
   };
@@ -761,31 +833,42 @@ function validateProductChoiceForCart(addAfterSize) {
   return true;
 }
 
+function getProductCartUnitsToBring(productId) {
+  return productPageCart.reduce(function(quantity, item) {
+    return String(item.product_id) === String(productId) ? quantity + item.quantity + item.try_on_sizes.length : quantity;
+  }, 0);
+}
+
 function addProductToPageCart(checkout, afterSize) {
   if (!checkout && !afterSize && productItem) window.storefrontAnalytics?.track("add_click", productItem.id);
   if (!validateProductChoiceForCart(!checkout)) return false;
 
   loadProductPageCartFromStorage();
   var item = getCurrentProductCartItem();
+  var key = productCartItemKey(item);
   var existing = productPageCart.find(function(cartItem) {
-    return String(cartItem.product_id) === String(item.product_id)
-      && String(cartItem.variation || "") === String(item.variation || "");
+    return productCartItemKey(cartItem) === key;
   });
+  if (existing && item.try_on_sizes.length) {
+    if (!checkout) renderProductCartState(true);
+    return true;
+  }
   if (checkout && existing) {
     item.quantity = Math.max(0, item.quantity - existing.quantity);
     if (!item.quantity) return true;
   }
-  var inCart = productPageCart.reduce(function(quantity, row) {
-    return quantity + (String(row.product_id) === String(item.product_id) ? row.quantity : 0);
-  }, 0);
+  var inCart = getProductCartUnitsToBring(item.product_id);
   var stock = Math.max(Number(productItem.stock_shop) || 0, 0);
-  if (inCart + item.quantity > stock) {
+  if (inCart + item.quantity + item.try_on_sizes.length > stock) {
     var remaining = stock - inCart;
     var message = "A quantidade escolhida excede o stock disponível.";
     if (remaining <= 0) {
       message = stock ? "Já tens o máximo disponível deste artigo no carrinho." : "Este artigo está esgotado.";
     } else if (productStore && productStore.show_stock) {
       message = "Podes adicionar mais " + remaining + (remaining === 1 ? " unidade deste artigo." : " unidades deste artigo.");
+    }
+    if (item.try_on_sizes.length && remaining > 0) {
+      message = "O stock não chega para levar todos os tamanhos escolhidos. Seleciona menos tamanhos para experimentar.";
     }
     setProductFormError(message);
     return false;
@@ -802,6 +885,7 @@ function addProductToPageCart(checkout, afterSize) {
   var total = document.getElementById("productOrderTotal");
   if (qty) qty.textContent = "1";
   if (total) total.textContent = productMoney(Number(productItem.sale_price) || 0);
+  updateProductTryOnOptions();
   updateProductDelivery(false);
   saveProductPageCartToStorage();
   renderProductCartState(!checkout);
@@ -823,7 +907,8 @@ function getProductPageCartQty() {
 }
 
 function productCartItemKey(item) {
-  return String(item.product_id || "") + "::" + String(item.variation || "");
+  var variation = String(item.variation || "");
+  return JSON.stringify([String(item.product_id || ""), variation, storefrontTryOnSizes(item.try_on_sizes, variation).sort()]);
 }
 
 function ensureProductCartPopup() {
@@ -892,11 +977,9 @@ function changeProductCartItemQty(key, delta) {
   var item = productPageCart.find(function(row) {
     return productCartItemKey(row) === key;
   });
-  if (!item) return;
+  if (!item || (delta > 0 && item.try_on_sizes.length)) return;
   var product = productStoreProducts.find(function(row) { return row.id === item.product_id; });
-  var quantity = productPageCart.reduce(function(total, row) {
-    return total + (row.product_id === item.product_id ? row.quantity : 0);
-  }, 0);
+  var quantity = getProductCartUnitsToBring(item.product_id);
   if (delta > 0 && product && quantity + delta > Number(product.stock_shop || 0)) {
     var notice = document.getElementById("productCartStockNotice");
     if (notice) notice.textContent = "Não há stock para aumentar a quantidade.";
@@ -937,17 +1020,21 @@ function renderProductCartPopup() {
   var rows = productPageCart.map(function(item) {
     var key = productEscape(productCartItemKey(item));
     var meta = [item.code, item.variation].filter(Boolean).join(" | ");
+    var tryOn = item.try_on_sizes.length ? '<small>Experimentar na entrega: ' +
+      productEscape([item.variation].concat(item.try_on_sizes).join(", ")) + '</small>' : '';
     return '<div class="product-cart-popup-item">' +
       '<span class="storefront-cart-thumbnail">' + (item.photo ? '<img src="' + productEscape(item.photo) + '" alt="" loading="lazy" decoding="async">' :
         productEscape(String(item.name || "").charAt(0).toUpperCase())) + '</span>' +
       '<div class="product-cart-popup-main">' +
         '<strong title="' + productEscape(item.name) + '">' + productEscape(item.name) + '</strong>' +
         '<small>' + (meta ? productEscape(meta) + ' | ' : '') + productMoney(item.price) + '</small>' +
+        tryOn +
       '</div>' +
       '<div class="product-cart-popup-actions">' +
         '<button type="button" data-cart-key="' + key + '" onclick="changeProductCartItemQty(this.dataset.cartKey, -1)" aria-label="Diminuir">' + storefrontIcons.svg("minus") + '</button>' +
         '<b>' + (Number(item.quantity) || 0) + '</b>' +
-        '<button type="button" data-cart-key="' + key + '" onclick="changeProductCartItemQty(this.dataset.cartKey, 1)" aria-label="Aumentar">' + storefrontIcons.svg("plus") + '</button>' +
+        '<button type="button" data-cart-key="' + key + '" onclick="changeProductCartItemQty(this.dataset.cartKey, 1)" aria-label="Aumentar"' +
+          (item.try_on_sizes.length ? ' disabled' : '') + '>' + storefrontIcons.svg("plus") + '</button>' +
       '</div>' +
       '<strong class="product-cart-popup-total">' + productMoney((Number(item.price) || 0) * (Number(item.quantity) || 0)) + '</strong>' +
       '<button type="button" class="product-cart-popup-remove" data-cart-key="' + key + '" onclick="removeProductCartItem(this.dataset.cartKey)" aria-label="Remover">' + storefrontIcons.svg("trash-2") + '</button>' +
@@ -1075,8 +1162,9 @@ window.addEventListener("storage", async function(event) {
       loadProductPromotions();
       return;
     }
+    var preferencesChanged = update.delivery_zones_changed || update.try_on_sizes_changed;
     if (update.organization_id !== productStore.organization_id ||
-      (update.product_id !== productItem.id && !update.delivery_zones_changed)) return;
+      (update.product_id !== productItem.id && !preferencesChanged)) return;
     var request = ++productSizeRefresh;
     var org = productParam("org");
     var slug = productParam("loja");
@@ -1086,7 +1174,7 @@ window.addEventListener("storage", async function(event) {
     var next = data.products.find(function(item) { return item.id === productId; });
     if (!next) return;
     writeStorefrontCache(org, slug, productId, data);
-    if (update.delivery_zones_changed) {
+    if (preferencesChanged) {
       productStore.storefront_preferences = data.store?.storefront_preferences;
       renderProductDetail();
       return;

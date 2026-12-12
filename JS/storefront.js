@@ -37,6 +37,22 @@ function storefrontRenderCartCount(id, quantity) {
   badge.classList.toggle("has-items", quantity > 0);
 }
 
+function storefrontTryOnSizes(values, preferredSize) {
+  if (!Array.isArray(values)) return [];
+  var result = [];
+  var seen = new Set([String(preferredSize || "").trim().toLowerCase()]);
+  for (var value of values) {
+    if (typeof value !== "string") continue;
+    var size = value.trim();
+    var key = size.toLowerCase();
+    if (!size || size.length > 200 || seen.has(key)) continue;
+    result.push(size);
+    seen.add(key);
+    if (result.length === 2) break;
+  }
+  return result;
+}
+
 function storefrontDiscountLabel(price, regular) {
   var discount = Math.floor((regular - price) * 100 / regular);
   return discount > 0 ? "−" + discount + "%" : "Promo";

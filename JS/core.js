@@ -9388,6 +9388,8 @@ function applyOnlineStoreForm(settings) {
   updateOnlineLogoPreview(logoUrl ? logoUrl.value : "");
   if (showStock) showStock.checked = settings.show_stock !== false;
   var preferences = settings.storefront_preferences || {};
+  var tryOnSizes = document.getElementById("online-try-on-sizes");
+  if (tryOnSizes) tryOnSizes.checked = preferences.try_on_sizes_enabled === true;
   var guides = document.getElementById("online-size-guides");
   if (guides) guides.value = (Array.isArray(preferences.size_guides) ? preferences.size_guides : []).filter(Boolean).map(function(guide) {
     return guide.category + " | " + guide.instructions;
@@ -10276,6 +10278,7 @@ async function saveOnlineStoreSettings() {
   var phone = normalizeOnlinePhone((document.getElementById("online-whatsapp") || {}).value);
   var slug = slugifyOnlineStore((document.getElementById("online-slug") || {}).value) || getDefaultOnlineSlug();
   var productIds = collectSelectedOnlineProductIds();
+  var previousTryOn = onlineStoreSettings?.storefront_preferences?.try_on_sizes_enabled === true;
 
   if (active && !phone) {
     toast("Informe o numero WhatsApp antes de ativar a loja.", "error");
@@ -10302,6 +10305,7 @@ async function saveOnlineStoreSettings() {
     font_family: getOnlineFontFamily((document.getElementById("online-font-family") || {}).value),
     logo_url: String((document.getElementById("online-logo-url") || {}).value || "").trim(),
     show_stock: !!((document.getElementById("online-show-stock") || {}).checked),
+    try_on_sizes_enabled: document.getElementById("online-try-on-sizes")?.checked,
     product_ids: productIds
   };
   try {
@@ -10321,6 +10325,7 @@ async function saveOnlineStoreSettings() {
       localStorage.setItem("azul_online_store_updated", JSON.stringify({
         organization_id: organizationId,
         slug: onlineStoreSettings.slug || "",
+        try_on_sizes_changed: previousTryOn !== (onlineStoreSettings.storefront_preferences?.try_on_sizes_enabled === true),
         at: Date.now()
       }));
     } catch (storageError) {}
@@ -10475,6 +10480,17 @@ function getOnlineOrderItems(order) {
   return Array.isArray(items) ? items : [];
 }
 
+function describeOnlineOrderItem(item) {
+  var name = item.product_name || "Produto";
+  var quantity = Number(item.quantity) || 0;
+  var tryOn = storefrontTryOnSizes(item.try_on_sizes, item.variation);
+  if (tryOn.length) {
+    return name + " · Levar para prova: " + [item.variation].concat(tryOn).join(" / ") +
+      " · Cobrar " + quantity + " un.";
+  }
+  return name + " x" + quantity + (item.variation ? " · " + item.variation : "");
+}
+
 function renderOnlineOrderKpis() {
   var pending = 0;
   var planned = 0;
@@ -10518,9 +10534,8 @@ function renderOnlineOrders() {
   list.innerHTML = rows.map(function(order) {
     var items = getOnlineOrderItems(order);
     var itemText = items.map(function(item) {
-      return escapeDespesaHtml(item.product_name || "Produto") +
-        " x" + (Number(item.quantity) || 0);
-    }).join(" | ");
+      return escapeDespesaHtml(describeOnlineOrderItem(item));
+    }).join("<br>");
     var phone = normalizeOnlinePhone(order.customer_phone || "");
     var waLink = phone ? "https://wa.me/" + phone : "";
     var scheduleState = getOnlineOrderScheduleState(order);
@@ -11513,9 +11528,7 @@ function normalizeLogisticsPhone(value) {
 function buildLogisticsDescriptionFromOrder(order) {
   var items = getOnlineOrderItems(order);
   if (!items.length) return order && order.order_number ? "Encomenda " + order.order_number : "Encomenda online";
-  return items.map(function(item) {
-    return (item.product_name || "Produto") + " x" + (Number(item.quantity) || 0);
-  }).join(" | ");
+  return items.map(describeOnlineOrderItem).join(" | ");
 }
 
 function getLogisticsOpenStatuses() {
