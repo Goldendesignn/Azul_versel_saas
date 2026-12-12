@@ -266,30 +266,50 @@ button.storefront-offer-action { cursor: pointer; }
 .storefront-page .storefront-offer-card-note { color: var(--blue2); font-weight: 650; white-space: normal; }
 
 .storefront-campaign-card-badge {
+  box-sizing: border-box;
   position: absolute;
-  inset-block-end: 8px;
-  inset-inline-start: 8px;
+  top: calc(8px + (100% - 16px) * var(--card-badge-y) / 100);
+  left: calc(8px + (100% - 16px) * var(--card-badge-x) / 100);
+  translate: calc(-1% * var(--card-badge-x)) calc(-1% * var(--card-badge-y));
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   max-inline-size: calc(100% - 16px);
-  padding: 5px 8px;
-  border: 1px solid #f3cb78;
-  border-radius: 7px;
-  background: #fff1cd;
-  color: #543207;
-  font-size: clamp(11px, 1.8vw, 13px);
-  font-weight: 750;
+  padding: calc(var(--card-badge-pad) * .625) var(--card-badge-pad);
+  border: var(--card-badge-border-width) solid var(--card-badge-border);
+  border-radius: var(--card-badge-radius);
+  background: var(--card-badge-from);
+  color: var(--card-badge-ink);
+  font-family: var(--card-badge-font);
+  font-size: var(--card-badge-size);
+  font-weight: var(--card-badge-weight);
   line-height: 1.2;
   pointer-events: none;
 }
 
+.storefront-campaign-card-badge[data-card-badge-fill="linear"] {
+  background: linear-gradient(var(--card-badge-angle), var(--card-badge-from), var(--card-badge-to));
+}
+.storefront-campaign-card-badge[data-card-badge-fill="transparent"] { background: transparent; }
+.storefront-campaign-card-badge.has-shadow { box-shadow: 0 3px 10px rgb(0 0 0 / 26%); }
+
 .storefront-campaign-card-badge .storefront-icon {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 1.15em;
+  height: 1.15em;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-card-badge-motion="fade"] { animation: azul-banner-fade .4s ease-out both; }
+  [data-card-badge-motion="rise"] { animation: azul-badge-rise .4s ease-out both; }
+  [data-card-badge-motion="pulse"] { animation: azul-badge-pulse .55s ease-out 2; }
+}
+@keyframes azul-badge-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes azul-badge-pulse { 50% { filter: brightness(1.22); } }
 
 .storefront-campaign-card-badge > span {
   display: -webkit-box;
@@ -472,6 +492,28 @@ button.storefront-offer-action { cursor: pointer; }
 .banner-field :is(input[type="range"],input[type="file"]) { width: 100%; margin: 0; }
 .banner-field input[type="color"] { width: 100%; min-height: 32px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
 .banner-field output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.banner-field input[type="checkbox"] { align-self: start; }
+
+.campaign-badge-preview-card {
+  width: min(100%, 184px);
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+.campaign-badge-preview-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--surface2, #f0f1f2);
+  color: var(--muted);
+}
+.campaign-badge-preview-photo > .storefront-icon { width: 38px; height: 38px; }
+.campaign-badge-preview-card > p { margin: 0; padding: 10px 12px; font-weight: 650; }
+#campaign-badge-preview-status { margin: 8px 0 0; }
 .banner-palette > span { font-size: .85rem; font-weight: 700; }
 .banner-palette div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
 .banner-palette button {
@@ -522,7 +564,7 @@ button.storefront-offer-action { cursor: pointer; }
 @media (max-width: 720px) {
   .online-campaign-editor-grid { grid-template-columns: minmax(0,1fr); gap: 14px; }
   .online-campaign-preview { position: static; }
-  .online-campaign-dialog[data-banner-editor-mode="design"] .online-campaign-preview { order: -1; }
+  .online-campaign-dialog:is([data-banner-editor-mode="design"],[data-banner-editor-mode="badge"]) .online-campaign-preview { order: -1; }
 }
 @media (max-width: 410px) {
   .banner-typography, .banner-positions { grid-template-columns: repeat(2,minmax(0,1fr)); }

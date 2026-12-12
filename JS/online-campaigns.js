@@ -148,7 +148,9 @@
     if (row.kind === "shipping" && !storefrontPromotions.design(row).slots.length) return "Aparece no carrinho para bairros elegíveis";
     if (row.kind === "coupon") return "Aparece no carrinho ao aplicar o cupão";
     if (row.kind === "stock") return "Aparece quando os artigos atingem o limite de stock";
-    var placements = storefrontPromotions.design(row).slots.map(function(slot) { return storefrontPromotions.slots[slot]; });
+    var design = storefrontPromotions.design(row);
+    var placements = design.slots.map(function(slot) { return storefrontPromotions.slots[slot]; });
+    if (design.cardBadge.visibility === "show") placements.push("Selo nos produtos");
     return placements.length ? "Visível em " + placements.join(" · ") : "Visível pelo link da campanha e no carrinho";
   }
 

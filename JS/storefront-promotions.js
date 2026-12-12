@@ -76,6 +76,30 @@ var storefrontPromotions = (function() {
       weight:choice(value.weight,[400,500,600,700,800,900],defaults[2])
     };
   }
+  function cardBadgeSettings(offer) {
+    var value = offer.rules?.design?.cardBadge || {};
+    return {
+      visibility:choice(value.visibility,["auto","show","hide"],"auto"),
+      text:text(value.text,80),
+      icon:value.icon === "none" || storefrontIcons.has(value.icon) ? value.icon : "auto",
+      font:choice(value.font,Object.keys(fonts),"shop"),
+      size:number(value.size,10,22,12),
+      weight:choice(value.weight,[400,500,600,700,800,900],700),
+      fill:choice(value.fill,["solid","linear","transparent"],"solid"),
+      from:color(value.from,"#fff1cd"),
+      to:color(value.to,"#ffd68a"),
+      ink:color(value.ink,"#543207"),
+      border:color(value.border,"#f3cb78"),
+      angle:number(value.angle,0,360,115),
+      x:number(value.x,0,100,0),
+      y:number(value.y,0,100,100),
+      radius:number(value.radius,0,32,7),
+      borderWidth:number(value.borderWidth,0,4,1),
+      padding:number(value.padding,2,16,8),
+      shadow:value.shadow === true,
+      motion:choice(value.motion,["none","fade","rise","pulse"],"none")
+    };
+  }
   function design(offer) {
     var rules = offer.rules || {};
     var value = rules.design || {};
@@ -116,7 +140,8 @@ var storefrontPromotions = (function() {
       }),
       motion:choice(value.motion,["none","fade","rise","sheen"],"none"),
       timer:choice(value.timer,["date","window","always"],Number(rules.countdown) > 0 ? "window" : "date"),
-      digits:choice(value.digits,["flip","slide","fade","none"],"flip")
+      digits:choice(value.digits,["flip","slide","fade","none"],"flip"),
+      cardBadge:cardBadgeSettings(offer)
     };
   }
 
@@ -191,7 +216,7 @@ var storefrontPromotions = (function() {
       if (offer.rules.mode === "kit" && !offer.rules.products.includes(String(product.id))) continue;
       if (offer.id === selectedId) return offer;
       var banner = design(offer);
-      if (banner.slots.length && banner.priority > priority) {
+      if ((banner.slots.length || banner.cardBadge.visibility === "show") && banner.priority > priority) {
         featured = offer;
         priority = banner.priority;
       }
@@ -200,9 +225,23 @@ var storefrontPromotions = (function() {
   }
   function cardBadge(offer) {
     if (!offer) return "";
-    return '<span class="storefront-campaign-card-badge" title="' + escape(offer.name + " · " + offerTerms(offer)) + '">' +
-      storefrontIcons.svg(offer.kind === "flash" ? "zap" : "tag") +
-      '<span>' + escape(offer.name) + '</span></span>';
+    var badge = cardBadgeSettings(offer);
+    if (badge.visibility === "hide") return "";
+    var label = badge.text || offer.name;
+    var icon = badge.icon === "auto" ? (offer.kind === "flash" ? "zap" : "tag") : badge.icon;
+    var styles = [
+      "--card-badge-x:" + badge.x, "--card-badge-y:" + badge.y,
+      "--card-badge-from:" + badge.from, "--card-badge-to:" + badge.to,
+      "--card-badge-ink:" + badge.ink, "--card-badge-border:" + badge.border,
+      "--card-badge-angle:" + badge.angle + "deg", "--card-badge-radius:" + badge.radius + "px",
+      "--card-badge-border-width:" + badge.borderWidth + "px", "--card-badge-pad:" + badge.padding + "px",
+      "--card-badge-font:" + fonts[badge.font][1], "--card-badge-size:" + badge.size + "px",
+      "--card-badge-weight:" + badge.weight
+    ];
+    return '<span class="storefront-campaign-card-badge' + (badge.shadow ? ' has-shadow' : '') +
+      '" data-card-badge-fill="' + badge.fill + '" data-card-badge-motion="' + badge.motion +
+      '" style="' + styles.join(";") + '" title="' + escape(label + " · " + offerTerms(offer)) + '">' +
+      storefrontIcons.svg(icon) + '<span>' + escape(label) + '</span></span>';
   }
   function offersAt(offers, slot, product) {
     return offers.filter(function(offer) {

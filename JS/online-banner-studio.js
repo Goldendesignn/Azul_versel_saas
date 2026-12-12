@@ -3,7 +3,9 @@ var onlineBannerStudio = (function() {
   var esc = promo.escape;
   var editor;
   var root;
+  var badgeRoot;
   var lastPreview = "";
+  var lastBadgePreview = "";
   var previewEnd = 0;
   var opening = 0;
   var uploads = 0;
@@ -11,7 +13,7 @@ var onlineBannerStudio = (function() {
   var view = "mobile";
   var iconTarget = "ctaIcon";
   var desktopWidth = 1000;
-  var panels = ["rules","design"];
+  var panels = ["rules","design","badge"];
   var fontOptions = Object.entries(promo.fonts).map(function(row) { return [row[0],row[1][0]]; });
   var weightOptions = [[400,"Regular"],[500,"Médio"],[600,"Seminegrito"],[700,"Negrito"],[800,"Extra negrito"],[900,"Pesado"]];
   var placements = {
@@ -37,6 +39,7 @@ var onlineBannerStudio = (function() {
     if (type === "select") control = '<select class="form-input"' + attrs + '>' + options(config) + '</select>';
     else if (type === "range") control = '<input type="range"' + attrs + ' min="' + config[0] + '" max="' + config[1] + '"><output></output>';
     else if (type === "color") control = '<input type="color"' + attrs + '>';
+    else if (type === "checkbox") control = '<input type="checkbox"' + attrs + '>';
     else control = '<input type="text" class="form-input"' + attrs + ' maxlength="' + config + '">';
     return '<label class="banner-field" data-field-for="' + key + '"><span>' + esc(label) + '</span>' + control + '</label>';
   }
@@ -111,6 +114,40 @@ var onlineBannerStudio = (function() {
         place + field("priority","Prioridade","range",[0,100]),true);
   }
 
+  function makeBadgeForm() {
+    var icons = [["auto","Automático"],["none","Sem ícone"]].concat(Object.entries(storefrontIcons.names));
+    badgeRoot.innerHTML =
+      field("cardBadge.visibility","Mostrar o selo","select",[
+        ["auto","Automático"],["show","Mostrar também sem faixa"],["hide","Ocultar selo"]
+      ]) +
+      group("Texto e ícone",
+        field("cardBadge.text","Texto do selo","text",80) +
+        '<small class="online-field-help">Deixe em branco para usar o nome da campanha.</small>' +
+        field("cardBadge.icon","Ícone","select",icons) +
+        field("cardBadge.font","Fonte","select",fontOptions) +
+        '<div class="online-campaign-pair">' + field("cardBadge.size","Tamanho do texto","range",[10,22]) +
+        field("cardBadge.weight","Peso do texto","select",weightOptions) + '</div>',true) +
+      group("Cores e contorno",
+        field("cardBadge.fill","Fundo","select",[["solid","Cor sólida"],["linear","Degradê"],["transparent","Transparente"]]) +
+        '<div class="banner-color-grid">' + field("cardBadge.from","Cor de fundo","color") +
+        field("cardBadge.to","Cor final","color") + field("cardBadge.ink","Cor do texto e do ícone","color") +
+        field("cardBadge.border","Cor do contorno","color") + '</div>' +
+        field("cardBadge.angle","Ângulo do degradê","range",[0,360]) +
+        field("cardBadge.borderWidth","Espessura do contorno","range",[0,4]) +
+        field("cardBadge.shadow","Mostrar sombra","checkbox")) +
+      group("Posição e formato",
+        field("cardBadge.x","Horizontal · esquerda a direita","range",[0,100]) +
+        field("cardBadge.y","Vertical · topo à base","range",[0,100]) +
+        '<div class="online-campaign-pair">' + field("cardBadge.radius","Cantos","range",[0,32]) +
+        field("cardBadge.padding","Espaço interior","range",[2,16]) + '</div>',true) +
+      group("Animação",field("cardBadge.motion","Movimento","select",[
+        ["none","Sem animação"],["fade","Aparecer"],["rise","Subir"],["pulse","Pulsar"]
+      ])) +
+      '<div class="banner-preview-tools">' +
+      '<button type="button" data-badge-replay>Repetir animação</button>' +
+      '<button type="button" data-badge-reset>Repor estilo inicial</button></div>';
+  }
+
   function readPath(object,key) { return key.split(".").reduce(function(root,name) { return root[name]; },object); }
   function writePath(object,key,value) {
     var path = key.split(".");
@@ -119,6 +156,13 @@ var onlineBannerStudio = (function() {
     root[last] = value;
   }
   function control(key) { return root.querySelector('[data-banner-field="' + key + '"]'); }
+  function setFields(section,d) {
+    section.querySelectorAll("[data-banner-field]").forEach(function(input) {
+      var value = readPath(d,input.dataset.bannerField);
+      if (input.type === "checkbox") input.checked = value;
+      else input.value = value;
+    });
+  }
   function refreshIconChoices() {
     function normalized(value) { return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(); }
     var query = normalized(id("icon-search").value);
@@ -189,10 +233,27 @@ var onlineBannerStudio = (function() {
   function setup(onInput) {
     editor = id("editor");
     root = id("studio-fields");
+    badgeRoot = id("badge-fields");
     makeForm();
+    makeBadgeForm();
     editor.querySelector(".banner-editor-nav").addEventListener("click",function(event) {
-      if (event.target.dataset.bannerMode) displayPanel(event.target.dataset.bannerMode);
+      if (!event.target.dataset.bannerMode) return;
+      displayPanel(event.target.dataset.bannerMode);
+      lastBadgePreview = "";
+      onInput();
     });
+    badgeRoot.addEventListener("click",function(event) {
+      if (event.target.hasAttribute("data-badge-reset")) setFields(badgeRoot,promo.design({rules:{}}));
+      else if (!event.target.hasAttribute("data-badge-replay")) return;
+      lastBadgePreview = "";
+      onInput();
+    });
+    id("form").addEventListener("invalid",function(event) {
+      var panel = event.target.closest("[data-banner-panel]")?.dataset.bannerPanel;
+      if (!panel || panel === editor.dataset.bannerEditorMode) return;
+      displayPanel(panel);
+      onInput();
+    },true);
     id("banner-preview-tools").addEventListener("click",function(event) {
       if (event.target.dataset.previewMode) {
         view = event.target.dataset.previewMode;
@@ -236,11 +297,11 @@ var onlineBannerStudio = (function() {
   function load(offer) {
     opening++;
     lastPreview = "";
+    lastBadgePreview = "";
     previewEnd = Date.now()+2*3600000+18000;
     var d = promo.design(offer);
-    root.querySelectorAll("[data-banner-field]").forEach(function(input) {
-      input.value = readPath(d,input.dataset.bannerField);
-    });
+    setFields(root,d);
+    setFields(badgeRoot,d);
     iconTarget = "ctaIcon";
     id("icon-search").value = "";
     refreshIconChoices();
@@ -255,9 +316,10 @@ var onlineBannerStudio = (function() {
 
   function read(kind) {
     var d = promo.design({rules:{}});
-    root.querySelectorAll("[data-banner-field]").forEach(function(input) {
+    editor.querySelectorAll("[data-banner-field]").forEach(function(input) {
       var current = readPath(d,input.dataset.bannerField);
-      writePath(d,input.dataset.bannerField,typeof current === "number" ? Number(input.value) : input.value);
+      writePath(d,input.dataset.bannerField,input.type === "checkbox" ? input.checked :
+        typeof current === "number" ? Number(input.value) : input.value);
       if (input.type === "range") input.nextElementSibling.textContent = input.value;
     });
     d.slots = Array.from(root.querySelectorAll("[name=campaign_banner_slots]:checked"),function(input) { return input.value; })
@@ -266,14 +328,36 @@ var onlineBannerStudio = (function() {
     return d;
   }
 
+  function paintBadge(offer) {
+    var d = offer.rules.design;
+    var panel = editor.querySelector('[data-banner-mode="badge"]');
+    panel.hidden = !["sale","flash","bundle"].includes(offer.kind);
+    if (panel.hidden && editor.dataset.bannerEditorMode === "badge") displayPanel("rules");
+    var open = editor.dataset.bannerEditorMode === "badge";
+    id("badge-preview").hidden = !open;
+    if (!open) return;
+    var badge = d.cardBadge;
+    badgeRoot.querySelector('[data-field-for="cardBadge.from"]').hidden = badge.fill === "transparent";
+    badgeRoot.querySelector('[data-field-for="cardBadge.to"]').hidden = badge.fill !== "linear";
+    badgeRoot.querySelector('[data-field-for="cardBadge.angle"]').hidden = badge.fill !== "linear";
+    var content = storefrontIcons.svg("image") + promo.cardBadge(offer);
+    if (lastBadgePreview !== content) {
+      lastBadgePreview = content;
+      id("badge-example").innerHTML = content;
+    }
+    id("badge-preview-status").textContent = badge.visibility === "hide" ? "Selo oculto." :
+      badge.visibility === "auto" && !d.slots.length ? "Com estas opções, aparece ao abrir o link da campanha." : "";
+  }
+
   function paint(offer) {
     var d = offer.rules.design;
     var active = ["sale","flash","bundle","shipping"].includes(offer.kind);
     var panel = editor.querySelector('[data-banner-mode="design"]');
     panel.hidden = !active;
     if (!active && panel.getAttribute("aria-pressed") === "true") displayPanel("rules");
-    id("banner-preview").hidden = !active;
-    if (!active) return;
+    paintBadge(offer);
+    id("banner-preview").hidden = !active || editor.dataset.bannerEditorMode === "badge";
+    if (id("banner-preview").hidden) return;
     root.querySelectorAll("[name=campaign_banner_slots]").forEach(function(input) {
       input.disabled = offer.kind === "shipping" && input.value.startsWith("product-");
     });
