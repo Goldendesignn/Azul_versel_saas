@@ -1736,6 +1736,29 @@
                         <li>Cole o link, defina a moeda <strong>AOA</strong> e programe uma atualização. A Meta consulta o link para importar os novos artigos e atualizar os preços e o stock.</li>
                       </ol>
                     </details>
+                    <div class="form-group" id="online-meta-catalogue-sync" hidden>
+                      <div class="online-store-actions">
+                        <button type="button" class="filter-btn" id="online-meta-catalogue-refresh" disabled>Atualizar catálogo agora</button>
+                        <a class="filter-btn ghost" id="online-meta-catalogue-manage" target="_blank" rel="noopener noreferrer" hidden>Abrir fonte na Meta</a>
+                      </div>
+                      <p class="online-store-status" id="online-meta-catalogue-result" role="status"></p>
+                      <details class="online-meta-guide" id="online-meta-catalogue-connect">
+                        <summary>Configurar atualização direta</summary>
+                        <p class="online-store-status">Cole o link da fonte de dados que já recebe o catálogo desta loja.</p>
+                        <form class="form-group" id="online-meta-catalogue-form">
+                          <label class="form-label" for="online-catalogue-source-link">Link da fonte no Gestor de Comércio</label>
+                          <input class="form-input" type="url" name="source" id="online-catalogue-source-link" required maxlength="500"
+                            placeholder="https://business.facebook.com/commerce/…/data_sources/…/">
+                          <label class="form-label" for="online-catalogue-token">Token da API do Catálogo Meta</label>
+                          <input class="form-input" type="password" name="token" id="online-catalogue-token" autocomplete="new-password" spellcheck="false" minlength="20" maxlength="4096">
+                          <small class="online-field-help">Para atualizar pelo Azul, use um token com a permissão catalog_management e acesso para gerir o catálogo. Pode guardar só o link para abrir a fonte e atualizar no Gestor de Comércio.</small>
+                          <div class="online-store-actions">
+                            <button type="submit" class="filter-btn">Guardar ligação do catálogo</button>
+                            <button type="button" class="filter-btn ghost" id="online-meta-catalogue-disconnect" hidden>Desligar</button>
+                          </div>
+                        </form>
+                      </details>
+                    </div>
                   </div>
                 </div>
                 <details class="online-meta-guide">
@@ -4454,6 +4477,7 @@
 <script src="JS/online-campaigns.js"></script>
 <script src="JS/online-finance.js"></script>
 <script src="JS/online-meta-ads.js"></script>
+<script src="JS/online-meta-catalogue.js"></script>
 <script src="JS/online-storefront-analytics.js"></script>
 <script src="JS/offline.js"></script>
 <script src="JS/pwa.js"></script>

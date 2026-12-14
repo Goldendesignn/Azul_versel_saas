@@ -104,7 +104,9 @@ module.exports = async function metaCatalogue(req, res) {
   }
   const query = new URL(req.url, "http://localhost").searchParams;
   const slug = query.get("loja");
-  if (query.size !== 1 || !slugPattern.test(slug || "")) return res.status(400).end();
+  const fresh = query.get("fresh");
+  if (query.size !== (fresh === null ? 1 : 2) || (fresh !== null && fresh !== "1")
+    || !slugPattern.test(slug || "")) return res.status(400).end();
 
   const rows = [columns.join(",")];
   const ids = new Set();
@@ -153,8 +155,10 @@ module.exports = async function metaCatalogue(req, res) {
   if (ids.size !== expectedProducts) return res.status(503).end();
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-  res.setHeader("Vercel-CDN-Cache-Control", "public, max-age=60");
+  if (fresh !== "1") {
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    res.setHeader("Vercel-CDN-Cache-Control", "public, max-age=60");
+  }
   res.setHeader("Content-Disposition", 'attachment; filename="meta-catalogue-' + slug + '.csv"');
   res.setHeader("Content-Length", size);
   return req.method === "HEAD" ? res.status(200).end() : res.status(200).end(rows.join("\r\n") + "\r\n");

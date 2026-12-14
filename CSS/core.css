@@ -2908,7 +2908,9 @@ html[data-theme="dark"] .quick-start-grid strong {
 }
 
 .online-meta-catalogue h4 { margin: 0; }
+#online-meta-catalogue-source [hidden],
 #online-meta-catalogue-source[hidden] { display: none; }
+#online-meta-catalogue-sync { border-top: 1px solid var(--border); padding-top: 10px; }
 #online-meta-catalogue-url { min-width: 0; }
 
 .online-meta-guide summary {

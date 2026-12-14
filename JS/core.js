@@ -9353,6 +9353,7 @@ function updateOnlineStoreLink(settings) {
     document.getElementById("online-meta-catalogue-url").value = catalogueUrl;
     document.getElementById("online-meta-catalogue-unavailable").hidden = !!catalogueUrl;
     catalogueSource.hidden = !catalogueUrl;
+    window.onlineMetaCatalogue?.load();
   }
 
   if (linkBox) {
