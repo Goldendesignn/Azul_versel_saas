@@ -49,6 +49,28 @@ var storefrontPromotions = (function() {
     return (!rules.products.length && !rules.categories.length) ||
       rules.products.includes(String(product.id)) || rules.categories.includes((String(product.category || "").trim() || "Sem categoria").toLowerCase());
   }
+  // Match campaign_quote for a cart containing one unit without a coupon.
+  function unitOffer(offers, product) {
+    var base = Number(product.sale_price);
+    if (!(Number(product.stock_shop) > 0 && Number.isFinite(base) && base > .01)) return;
+    function cents(amount) {
+      return Math.round((amount + Number.EPSILON * Math.max(1, amount)) * 100);
+    }
+    var best;
+    var bestDiscount = 0;
+    for (var offer of offers) {
+      var r = offer.rules;
+      if (!["sale","flash"].includes(offer.kind) || !r || !["percent","fixed"].includes(r.mode) ||
+        !matches(offer,product) || Number(r.minimum) > base) continue;
+      var value = Number(r.value);
+      if (!(Number.isFinite(value) && value > 0)) continue;
+      var discount = cents(r.mode === "percent" ? base * value / 100 : value);
+      if (discount <= bestDiscount) continue;
+      bestDiscount = discount;
+      best = offer;
+    }
+    return best && { offer:best, price:Math.max(1,cents(base) - bestDiscount) / 100 };
+  }
   function currency(value) { return money(Number(value) || 0) + " Kz"; }
   function offerTerms(offer) {
     var r = offer.rules;
@@ -327,5 +349,9 @@ var storefrontPromotions = (function() {
   }
   return { id:id, code:code, image:image, matches:matches, escape:escape, currency:currency, passParams:passParams,
     load:load, paintBanner:paintBanner, stock:stock, offerTerms:offerTerms, design:design, fonts:fonts, slots:slots,
-    offersAt:offersAt, productOffer:productOffer, cardBadges:cardBadges, maxCardBadges:maxCardBadges, tick:tick };
+    offersAt:offersAt, productOffer:productOffer, unitOffer:unitOffer, cardBadges:cardBadges, maxCardBadges:maxCardBadges, tick:tick };
 }());
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { unitOffer:storefrontPromotions.unitOffer };
+}

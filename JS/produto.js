@@ -42,17 +42,20 @@ function isProductPromo(product) {
 }
 
 function renderProductPriceBlock(product) {
-  var price = Number(product && product.sale_price) || 0;
-  if (!isProductPromo(product)) {
+  var campaign = storefrontPromotions.unitOffer(productPromotions, product);
+  var price = campaign?.price ?? (Number(product.sale_price) || 0);
+  var regular = getProductRegularPrice(product);
+  if ((!campaign && !isProductPromo(product)) || price >= regular) {
     return '<div class="product-price">' + productMoney(price) + '</div>';
   }
-  var regular = getProductRegularPrice(product);
   var label = String(product.promo_label || "").trim();
+  var note = campaign ? campaign.offer.name + " · Preço de 1 artigo com desconto no carrinho" :
+    (label ? label + " · " : "") + "Poupa " + productMoney(regular - price);
   return '<div class="product-price-box"><div class="product-price-line">' +
     '<strong class="product-price">' + productMoney(price) + '</strong>' +
     '<del class="product-old-price">' + productMoney(regular) + '</del>' +
     '<span class="product-discount">' + storefrontDiscountLabel(price, regular) + '</span></div>' +
-    '<span class="product-promo-save">' + productEscape((label ? label + ' · ' : '') + 'Poupa ' + productMoney(regular - price)) + '</span></div>';
+    '<span class="product-promo-save">' + productEscape(note) + '</span></div>';
 }
 
 function renderProductCardPrice(product) {
@@ -695,7 +698,7 @@ function renderProductDetail() {
       '<div class="product-summary">' +
         '<span class="product-collection">' + category + '</span>' +
         '<h1 class="product-title">' + name + '</h1>' +
-        renderProductPriceBlock(productItem) +
+        '<div id="productPublishedPrice">' + renderProductPriceBlock(productItem) + '</div>' +
         '<div class="storefront-campaign-region" id="productPromotion" data-campaign-slot="product-price" hidden></div>' +
         '<p class="storefront-offer-stock" id="productPromotionStock" hidden></p>' +
         productMeta +
@@ -733,6 +736,7 @@ function renderProductPromotions() {
   if (!productItem) return;
   var stock = root.querySelector("#productPromotionStock");
   if (!stock) return;
+  root.querySelector("#productPublishedPrice").innerHTML = renderProductPriceBlock(productItem);
   stock.textContent = storefrontPromotions.stock(productPromotions, productItem);
   stock.hidden = !stock.textContent;
   var selected = storefrontPromotions.id(productParam("oferta"));

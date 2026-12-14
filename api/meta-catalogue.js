@@ -1,12 +1,14 @@
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = require("../JS/supabase.js");
 const { storefrontCatalogueMainMedia } = require("../JS/storefront.js");
+const { unitOffer } = require("../JS/storefront-promotions.js");
 
 const storefrontOrigin = "https://azul-gestao.vercel.app";
 const storageOrigin = new URL(SUPABASE_URL).origin;
 const slugPattern = /^[a-z0-9_-]{1,100}$/;
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const pageSize = 16;
-const columns = ["id", "title", "description", "availability", "condition", "price", "link", "image_link", "product_type", "identifier_exists"];
+const columns = ["id", "title", "description", "availability", "condition", "price", "sale_price", "sale_price_effective_date",
+  "link", "image_link", "product_type", "identifier_exists"];
 
 function plainText(value, limit) {
   return Array.from(String(value ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim())
@@ -50,11 +52,26 @@ function metaImageLink(product, organizationId) {
   return /^https:\/\//i.test(source) ? image.href : "";
 }
 
-function metaProductRow(product, store) {
+function metaSalePeriod(serverTime, endsAt) {
+  const start = Date.parse(serverTime);
+  const end = Date.parse(endsAt);
+  if (!(end > start) || Math.floor(end / 60000) === Math.floor(start / 60000)) return "";
+  const isoMinute = time => new Date(time).toISOString().slice(0, 16) + "+00:00";
+  return isoMinute(start) + "/" + isoMinute(end);
+}
+
+function metaProductRow(product, store, campaigns) {
   const title = plainText(product.name, 150);
   const price = Number(product.sale_price);
   const image = metaImageLink(product, store.organization_id);
   if (!title || !Number.isFinite(price) || price < 0.01 || !image) return null;
+  const listed = Number(product.original_sale_price);
+  const regularPrice = Number.isFinite(listed) && listed >= price ? listed : price;
+  const campaign = unitOffer(campaigns.offers, product);
+  const currentPrice = campaign?.price ?? price;
+  const regular = regularPrice.toFixed(2) + " AOA";
+  const sale = Number(currentPrice.toFixed(2)) < Number(regularPrice.toFixed(2)) ? currentPrice.toFixed(2) + " AOA" : "";
+  const period = sale && campaign ? metaSalePeriod(campaigns.server_time, campaign.offer.ends_at) : "";
 
   const category = plainText(product.category, 750);
   const storeName = plainText(store.store_name, 150) || "Loja Azul";
@@ -64,8 +81,19 @@ function metaProductRow(product, store) {
   return csvRow([
     product.id, title, description, Number(product.stock_shop) > 0 ? "in stock" : "out of stock",
     // Azul's public catalogue has no verified GTIN, MPN or brand field.
-    "new", price.toFixed(2) + " AOA", link.href, image, category, "no"
+    "new", regular, sale, period, link.href, image, category, "no"
   ]);
+}
+
+async function catalogueRpc(name, args, deadline) {
+  const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+    signal: AbortSignal.any([deadline, AbortSignal.timeout(5000)])
+  });
+  if (!response.ok) throw new Error("Storefront data unavailable");
+  return response.json();
 }
 
 module.exports = async function metaCatalogue(req, res) {
@@ -82,23 +110,17 @@ module.exports = async function metaCatalogue(req, res) {
   const ids = new Set();
   const deadline = AbortSignal.timeout(26000);
   let store;
+  let campaigns;
   let expectedProducts;
   let cursor = null;
   let size = Buffer.byteLength(rows[0]) + 2;
 
   try {
     do {
-      const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/get_storefront_catalogue", {
-        method: "POST",
-        headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          p_slug: slug, p_limit: pageSize,
-          p_after_name: cursor?.name ?? null, p_after_id: cursor?.id ?? null
-        }),
-        signal: AbortSignal.any([deadline, AbortSignal.timeout(5000)])
-      });
-      if (!response.ok) return res.status(503).end();
-      const page = await response.json();
+      const page = await catalogueRpc("get_storefront_catalogue", {
+        p_slug: slug, p_limit: pageSize,
+        p_after_name: cursor?.name ?? null, p_after_id: cursor?.id ?? null
+      }, deadline);
       if (page.ok === false && !store) return res.status(404).end();
       if (page.ok !== true || !Array.isArray(page.products)) return res.status(503).end();
       if (!store) {
@@ -107,11 +129,13 @@ module.exports = async function metaCatalogue(req, res) {
           || !Array.isArray(page.categories)) return res.status(503).end();
         expectedProducts = page.categories.reduce((count, category) => count + Number(category.count), 0);
         if (!Number.isSafeInteger(expectedProducts) || expectedProducts < 0) return res.status(503).end();
+        campaigns = await catalogueRpc("get_storefront_campaigns", { p_org_id: store.organization_id }, deadline);
+        if (!Array.isArray(campaigns?.offers)) return res.status(503).end();
       }
       for (const product of page.products) {
         if (!uuidPattern.test(product?.id) || ids.has(product.id)) return res.status(503).end();
         ids.add(product.id);
-        const row = metaProductRow(product, store);
+        const row = metaProductRow(product, store, campaigns);
         if (row === null) continue;
         size += Buffer.byteLength(row) + 2;
         if (size > 4000000) return res.status(503).end();
