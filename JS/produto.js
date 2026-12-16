@@ -51,14 +51,14 @@ function renderProductPriceBlock(product) {
   if ((!campaign && !isProductPromo(product)) || price >= regular) {
     return '<div class="product-price">' + productMoney(price) + '</div>' + termsLine;
   }
-  var label = String(product.promo_label || "").trim();
-  var note = campaign ? campaign.offer.name + " · Poupa " + productMoney(regular - price) + " em 1 artigo" :
-    (label ? label + " · " : "") + "Poupa " + productMoney(regular - price);
+  var label = campaign ? campaign.offer.name : String(product.promo_label || "").trim();
+  var savings = "Poupa " + productMoney(regular - price) + (campaign ? " em 1 artigo" : "");
   return '<div class="product-price-box"><div class="product-price-line">' +
     '<strong class="product-price">' + productMoney(price) + '</strong>' +
     '<del class="product-old-price">' + productMoney(regular) + '</del>' +
     '<span class="product-discount">' + storefrontDiscountLabel(price, regular) + '</span></div>' +
-    '<span class="product-promo-save">' + productEscape(note) + '</span>' + termsLine + '</div>';
+    '<span class="product-promo-save">' + (label ? productEscape(label) + ' · ' : '') +
+    '<strong>' + productEscape(savings) + '</strong></span>' + termsLine + '</div>';
 }
 
 function renderProductCardPrice(product, campaign) {
