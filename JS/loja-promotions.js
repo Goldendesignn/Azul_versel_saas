@@ -91,6 +91,9 @@ function renderShopPromoFeedback(quote, delivery, subtotal) {
   var amount = Number(quote?.discount) || 0;
   var line = document.getElementById("shopPromoDiscount");
   line.hidden = !amount;
+  var names = (quote?.awards || []).filter(function(award) { return Number(award.discount) > 0; })
+    .map(function(award) { return award.name; });
+  document.getElementById("shopPromoDiscountLabel").textContent = names.join(" + ") || "Desconto da campanha";
   document.getElementById("shopPromoDiscountAmount").textContent = "−" + shopMoney(amount);
   var code = shopPromoCode();
   var field = document.getElementById("shopPromoCode");

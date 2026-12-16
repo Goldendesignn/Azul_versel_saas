@@ -185,11 +185,13 @@
                 <small id="shopPromoCodeStatus" role="status"></small>
               </details>
               <dl class="shop-cart-totals">
-                <div id="shopItemsLine" hidden><dt>Produtos</dt><dd id="shopItemsTotal">0 Kz</dd></div>
-                <div id="shopPromoDiscount" hidden><dt><span class="storefront-icon-label"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#tag"></use></svg>Desconto</span></dt><dd id="shopPromoDiscountAmount"></dd></div>
+                <div id="shopItemsLine" hidden><dt id="shopItemsTotalLabel">Subtotal dos artigos</dt><dd><span id="shopItemsTotal">0 Kz</span><del id="shopItemsOriginal" hidden></del></dd></div>
+                <div id="shopItemDiscount" hidden><dt>Promoções dos artigos</dt><dd id="shopItemDiscountAmount"></dd></div>
+                <div id="shopPromoDiscount" hidden><dt id="shopPromoDiscountLabel">Desconto da campanha</dt><dd id="shopPromoDiscountAmount"></dd></div>
                 <div><dt><span class="storefront-icon-label"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#truck"></use></svg>Entrega</span></dt><dd id="shopDeliveryFee">A confirmar</dd></div>
                 <div><dt><span class="storefront-icon-label"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#clock"></use></svg>Prazo estimado</span></dt><dd id="shopDeliveryEta" aria-live="polite">A confirmar</dd></div>
                 <div class="shop-cart-payable"><dt id="shopPayableLabel">Subtotal dos produtos</dt><dd id="shopPayableTotal" aria-live="polite">0 Kz</dd></div>
+                <div id="shopTotalSavings" class="storefront-cart-savings" hidden><dt>Poupança total</dt><dd id="shopTotalSavingsAmount"></dd></div>
               </dl>
             </div>
             <h2 class="shop-customer-title">Dados para entrega</h2>

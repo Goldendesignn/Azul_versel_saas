@@ -49,9 +49,9 @@ var storefrontPromotions = (function() {
     return (!rules.products.length && !rules.categories.length) ||
       rules.products.includes(String(product.id)) || rules.categories.includes((String(product.category || "").trim() || "Sem categoria").toLowerCase());
   }
-  // Match campaign_quote for a cart containing one unit without a coupon.
-  function unitOffer(offers, product) {
-    var base = Number(product.sale_price);
+  // Match the automatic merchandise discount for a single product in the cart.
+  function lineOffer(offers, product, quantity) {
+    var base = Number(product.sale_price) * quantity;
     if (!(Number(product.stock_shop) > 0 && Number.isFinite(base) && base > .01)) return;
     function cents(amount) {
       return Math.round((amount + Number.EPSILON * Math.max(1, amount)) * 100);
@@ -60,8 +60,9 @@ var storefrontPromotions = (function() {
     var bestDiscount = 0;
     for (var offer of offers) {
       var r = offer.rules;
-      if (!["sale","flash"].includes(offer.kind) || !r || !["percent","fixed"].includes(r.mode) ||
-        !matches(offer,product) || Number(r.minimum) > base) continue;
+      if (!["sale","flash","bundle"].includes(offer.kind) || !r || !["percent","fixed"].includes(r.mode) ||
+        !matches(offer,product) || Number(r.minimum) > base ||
+        (offer.kind === "bundle" && quantity < Number(r.quantity))) continue;
       var value = Number(r.value);
       if (!(Number.isFinite(value) && value > 0)) continue;
       var discount = cents(r.mode === "percent" ? base * value / 100 : value);
@@ -71,8 +72,13 @@ var storefrontPromotions = (function() {
     }
     return best && { offer:best, price:Math.max(1,cents(base) - bestDiscount) / 100 };
   }
+  function unitOffer(offers, product) { return lineOffer(offers,product,1); }
+  function regularPrice(product, current) {
+    return Math.max(Number(product.original_sale_price || product.regular_price || product.base_sale_price) || 0,current);
+  }
   function currency(value) { return money(Number(value) || 0) + " Kz"; }
   function offerTerms(offer) {
+    if (!offer) return "";
     var r = offer.rules;
     if (offer.kind === "stock") return "Aviso de stock até " + r.threshold + " unidades";
     if (offer.kind === "shipping") return r.minimum > 0 ? "Entrega grátis a partir de " + currency(r.minimum) : "Entrega grátis nas zonas elegíveis";
@@ -234,7 +240,7 @@ var storefrontPromotions = (function() {
       (images ? '<div class="storefront-offer-media' + (image(rules.image) && image(d.secondImage) ? ' has-pair' : '') + '" aria-hidden="true">' + images + '</div>' : '') +
       '</article></div>';
   }
-  function productOffer(offers, product, selectedId) {
+  function productOffer(offers, product, selectedId, includeHidden) {
     if (!(Number(product.stock_shop) > 0)) return;
     var featured;
     var priority = -1;
@@ -243,7 +249,7 @@ var storefrontPromotions = (function() {
       if (offer.rules.mode === "kit" && !offer.rules.products.includes(String(product.id))) continue;
       if (offer.id === selectedId) return offer;
       var banner = design(offer);
-      if ((banner.slots.length || banner.cardBadges.some(function(badge) { return badge.visibility === "show"; })) &&
+      if ((includeHidden || banner.slots.length || banner.cardBadges.some(function(badge) { return badge.visibility === "show"; })) &&
         banner.priority > priority) {
         featured = offer;
         priority = banner.priority;
@@ -349,7 +355,8 @@ var storefrontPromotions = (function() {
   }
   return { id:id, code:code, image:image, matches:matches, escape:escape, currency:currency, passParams:passParams,
     load:load, paintBanner:paintBanner, stock:stock, offerTerms:offerTerms, design:design, fonts:fonts, slots:slots,
-    offersAt:offersAt, productOffer:productOffer, unitOffer:unitOffer, cardBadges:cardBadges, maxCardBadges:maxCardBadges, tick:tick };
+    offersAt:offersAt, productOffer:productOffer, unitOffer:unitOffer, lineOffer:lineOffer, regularPrice:regularPrice,
+    cardBadges:cardBadges, maxCardBadges:maxCardBadges, tick:tick };
 }());
 
 if (typeof module !== "undefined" && module.exports) {

@@ -46,6 +46,7 @@ function normalizeShopCartRows(rows) {
       variation: row.variation || "",
       try_on_sizes: storefrontTryOnSizes(row.try_on_sizes, row.variation),
       price: Number(row.price) || 0,
+      regular_price: Number(row.regular_price) || 0,
       qty: Number(row.qty || row.quantity) || 0
     };
   }).filter(function(row) {
@@ -73,6 +74,7 @@ function saveShopCartToStorage() {
         variation: item.variation,
         try_on_sizes: item.try_on_sizes,
         price: Number(item.price) || 0,
+        regular_price: item.regular_price,
         qty: Number(item.qty) || 0,
         quantity: Number(item.qty) || 0
       };
@@ -88,27 +90,19 @@ function shopMoney(value) {
 }
 
 function getShopRegularPrice(product) {
-  product = product || {};
-  return Number(product.original_sale_price || product.regular_price || product.base_sale_price || product.sale_price || 0);
+  return storefrontPromotions.regularPrice(product,Number(product.sale_price) || 0);
 }
 
-function isShopProductPromo(product) {
-  var price = Number(product && product.sale_price) || 0;
+function renderShopProductPrice(product, campaign) {
+  var price = campaign?.price ?? (Number(product.sale_price) || 0);
   var regular = getShopRegularPrice(product);
-  return !!(product && product.promo_active && price > 0 && regular > price);
-}
-
-function renderShopProductPrice(product) {
-  var price = Number(product && product.sale_price) || 0;
-  if (!isShopProductPromo(product)) {
+  if (!(price > 0 && regular > price)) {
     return '<div class="shop-product-price">' + shopMoney(price) + '</div>';
   }
-  var regular = getShopRegularPrice(product);
-  var save = regular - price;
   return '<div class="shop-product-price-row">' +
     '<div class="shop-product-price-line"><div class="shop-product-price">' + shopMoney(price) + '</div>' +
     '<del class="shop-product-old-price">' + shopMoney(regular) + '</del></div>' +
-    '<span class="shop-product-save">' + (product.promo_label ? shopEscape(product.promo_label) : 'Poupa ' + shopMoney(save)) + '</span>' +
+    '<span class="shop-product-save">Poupa ' + shopMoney(regular - price) + '</span>' +
   '</div>';
 }
 
@@ -443,9 +437,22 @@ function updateShopDeliveryTotals() {
   var quote = getShopDeliveryQuote();
   var promotion = currentShopPromoQuote();
   var discount = Number(promotion?.discount) || 0;
+  var regular = shopCart.reduce(function(sum,item) { return sum + shopCartRegularPrice(item) * item.qty; },0);
+  var savings = regular - subtotal;
   var fee = quote.fee == null ? null : Math.max(quote.fee - (Number(promotion?.delivery_discount) || 0), 0);
-  document.getElementById("shopItemsTotal").textContent = shopMoney(subtotal);
-  document.getElementById("shopItemsLine").hidden = fee == null && !discount;
+  var original = document.getElementById("shopItemsOriginal");
+  var itemsTotal = document.getElementById("shopItemsTotal");
+  document.getElementById("shopItemsTotalLabel").textContent = savings || discount ? "Artigos antes dos descontos" : "Subtotal dos artigos";
+  itemsTotal.textContent = shopMoney(regular);
+  itemsTotal.hidden = !!(savings || discount);
+  original.textContent = itemsTotal.textContent;
+  original.hidden = !itemsTotal.hidden;
+  document.getElementById("shopItemsLine").hidden = fee == null && !discount && !savings;
+  document.getElementById("shopItemDiscount").hidden = !savings;
+  document.getElementById("shopItemDiscountAmount").textContent = "−" + shopMoney(savings);
+  var saved = savings + discount + (Number(promotion?.delivery_discount) || 0);
+  document.getElementById("shopTotalSavings").hidden = !saved;
+  document.getElementById("shopTotalSavingsAmount").textContent = shopMoney(saved);
   document.getElementById("shopDeliveryFee").textContent = fee == null ? "A confirmar" : (fee === 0 ? "Grátis" : shopMoney(fee));
   var eta = document.getElementById("shopDeliveryEta");
   if (eta) eta.textContent = quote.eta || "A confirmar";
@@ -880,11 +887,16 @@ function renderShopProductCard(product, globalIndex) {
     var image = renderShopProductMedia(product, name, globalIndex);
     var selected = shopOfferId();
     var offer = storefrontPromotions.productOffer(shopPromotions, product, selected);
+    var campaign = storefrontPromotions.unitOffer(shopPromotions, product);
+    var terms = campaign ? campaign.offer.name + ' · Em 1 artigo' : storefrontPromotions.offerTerms(
+      offer || storefrontPromotions.productOffer(shopPromotions, product, selected, true));
+    var price = campaign?.price ?? Number(product.sale_price);
+    var reduced = price > 0 && price < getShopRegularPrice(product);
 
     return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '">' +
       '<div class="shop-product-media-wrap">' +
         image +
-        (isShopProductPromo(product) ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(product.sale_price, getShopRegularPrice(product)) + '</span>' : '') +
+        (reduced ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(price, getShopRegularPrice(product)) + '</span>' : '') +
         '<span class="shop-stock-badge ' + status.className + '">' + shopEscape(status.label) + '</span>' +
         storefrontPromotions.cardBadges(offer, offer?.id === selected) +
       '</div>' +
@@ -892,8 +904,8 @@ function renderShopProductCard(product, globalIndex) {
         '<strong title="' + name + '">' + name + '</strong>' +
         '<small title="' + category + '">' + category + '</small>' +
         '<span class="shop-product-stock-text">' + shopEscape(status.text) + '</span>' +
-        renderShopProductPrice(product) +
-        (offer ? '<small class="storefront-offer-card-note">' + shopEscape(storefrontPromotions.offerTerms(offer)) + '</small>' : '') +
+        renderShopProductPrice(product,campaign) +
+        (terms ? '<small class="storefront-offer-card-note">' + shopEscape(terms) + '</small>' : '') +
       '</div>' +
       '<div class="shop-product-actions">' +
         '<a class="shop-view-btn" data-product-id="' + id + '" href="' + detailUrl + '" aria-label="Ver detalhes de ' + name + '"><span class="shop-view-label storefront-icon-label">Ver produto' + storefrontIcons.svg("arrow-right") + '</span></a>' +
@@ -1039,10 +1051,13 @@ function addShopProduct(id) {
     photo: getShopProductCartPhoto(product),
     variation: size,
     price: Number(product.sale_price) || 0,
+    regular_price: getShopRegularPrice(product),
     qty: qty
   };
   if (existing) {
     existing.qty += qty;
+    existing.price = added.price;
+    existing.regular_price = added.regular_price;
   } else {
     shopCart.push(added);
   }
@@ -1052,7 +1067,9 @@ function addShopProduct(id) {
   renderShopCart();
   flashShopCartSummary();
   document.getElementById("shopCartFeedback").textContent = product.name + " adicionado ao carrinho.";
-  storefrontCartNotice.show(id, added, (qty > 1 ? qty + " × " : "") + shopMoney(added.price),
+  var campaign = storefrontPromotions.lineOffer(shopPromotions,product,qty);
+  storefrontCartNotice.show(id, added, shopMoney(campaign?.price ?? added.price * qty) +
+    (campaign ? " · " + campaign.offer.name + " no carrinho" : ""),
     openShopCart, function() { openShopCart(true); });
   window.storefrontAnalytics?.track("cart_add", product.id);
   storefrontMeta.track("AddToCart", storefrontMeta.commerce([
@@ -1130,6 +1147,12 @@ function getShopCartTotal() {
   }, 0);
 }
 
+function shopCartRegularPrice(item) {
+  var product = findShopProduct(item.id);
+  return product && Number(product.sale_price) === item.price
+    ? getShopRegularPrice(product) : storefrontPromotions.regularPrice(item,item.price);
+}
+
 function renderShopCart() {
   var list = document.getElementById("shopCartList");
   var count = document.getElementById("shopCartCount");
@@ -1167,7 +1190,9 @@ function renderShopCart() {
         shopEscape(String(item.name || "").charAt(0).toUpperCase())) + '</span>' +
       '<div class="shop-cart-item-main">' +
         '<strong title="' + shopEscape(item.name) + '">' + shopEscape(item.name) + '</strong>' +
-        '<small>' + (item.variation && !tryOn ? 'Tamanho/opção: ' + shopEscape(item.variation) + ' · ' : '') + shopMoney(item.price) + '</small>' +
+        '<small>' + (item.variation && !tryOn ? 'Tamanho/opção: ' + shopEscape(item.variation) + ' · ' : '') +
+          (shopCartRegularPrice(item) > item.price ? '<del>' + shopMoney(shopCartRegularPrice(item)) + '</del> ' : '') +
+          shopMoney(item.price) + '</small>' +
         (tryOn ? '<small>Prova na entrega: ' + shopEscape([item.variation].concat(item.try_on_sizes).join(' / ')) +
           ' · Paga apenas a peça escolhida.</small><button type="button" class="shop-cart-remove" onclick="removeShopCartTryOn(' +
           index + ')">Manter só ' + shopEscape(item.variation) + '</button>' : '') +
@@ -1238,7 +1263,7 @@ function showShopCartChanges(changes) {
       var oldPrice = row.price;
       var newPrice = Number(change.unit_price);
       if (matching.every(function(item) { return item.price === newPrice; })) return "";
-      matching.forEach(function(item) { item.price = newPrice; });
+      matching.forEach(function(item) { item.price = newPrice; item.regular_price = Number(change.regular_price) || 0; });
       updatedPrice = true;
       return name + ": preço atualizado de " + shopMoney(oldPrice) + " para " + shopMoney(newPrice) + ".";
     }
@@ -1270,6 +1295,7 @@ function showShopOrder(order, phone, trackingKey) {
   var receipt = document.getElementById("shopOrderReceipt");
   var link = document.getElementById("shopOrderWhatsApp");
   receipt.textContent = "Encomenda " + order.order_number + " registada. " +
+    (Number(order.savings) > 0 ? "Poupou " + shopMoney(order.savings) + ". " : "") +
     (order.payable_total != null ? "Total a pagar na entrega: " + shopMoney(order.payable_total) + "." :
       "Produtos: " + shopMoney(order.total) + ". Entrega a confirmar.") +
     (order.delivery_eta ? " Prazo estimado: " + order.delivery_eta + "." : "") + " Envie a encomenda à loja pelo WhatsApp.";
@@ -1337,7 +1363,8 @@ async function submitShopCheckout(event) {
     var attribution = storefrontMeta.attribution();
     var data;
     var hasTryOn = items.some(function(item) { return !!item.try_on_sizes; });
-    if (shopStore.storefront_preferences || hasTryOn) {
+    if (shopStore.storefront_preferences || hasTryOn || shopPromoNeeded() ||
+      shopCart.some(function(item) { return shopCartRegularPrice(item) > item.price; })) {
       var checkout = Object.assign({
         p_delivery: attempt.delivery || delivery, p_attribution: attribution || null
       }, args);

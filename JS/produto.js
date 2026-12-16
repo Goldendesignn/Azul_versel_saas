@@ -12,6 +12,7 @@ var productSizeRefresh = 0;
 var productSelectedMediaIndex = 0;
 var productPageCart = [];
 var productCartFeedbackTimer = null;
+var productCartPromoRequest = 0;
 
 function productParam(name) {
   return new URLSearchParams(window.location.search).get(name) || "";
@@ -31,8 +32,7 @@ function productMoney(value) {
 }
 
 function getProductRegularPrice(product) {
-  product = product || {};
-  return Number(product.original_sale_price || product.regular_price || product.base_sale_price || product.sale_price || 0);
+  return storefrontPromotions.regularPrice(product,Number(product.sale_price) || 0);
 }
 
 function isProductPromo(product) {
@@ -45,29 +45,32 @@ function renderProductPriceBlock(product) {
   var campaign = storefrontPromotions.unitOffer(productPromotions, product);
   var price = campaign?.price ?? (Number(product.sale_price) || 0);
   var regular = getProductRegularPrice(product);
+  var terms = campaign ? "" : storefrontPromotions.offerTerms(storefrontPromotions.productOffer(
+    productPromotions,product,storefrontPromotions.id(productParam("oferta")),true));
+  var termsLine = terms ? '<div class="product-promo-save">' + productEscape(terms) + '</div>' : "";
   if ((!campaign && !isProductPromo(product)) || price >= regular) {
-    return '<div class="product-price">' + productMoney(price) + '</div>';
+    return '<div class="product-price">' + productMoney(price) + '</div>' + termsLine;
   }
   var label = String(product.promo_label || "").trim();
-  var note = campaign ? campaign.offer.name + " · Preço de 1 artigo com desconto no carrinho" :
+  var note = campaign ? campaign.offer.name + " · Poupa " + productMoney(regular - price) + " em 1 artigo" :
     (label ? label + " · " : "") + "Poupa " + productMoney(regular - price);
   return '<div class="product-price-box"><div class="product-price-line">' +
     '<strong class="product-price">' + productMoney(price) + '</strong>' +
     '<del class="product-old-price">' + productMoney(regular) + '</del>' +
     '<span class="product-discount">' + storefrontDiscountLabel(price, regular) + '</span></div>' +
-    '<span class="product-promo-save">' + productEscape(note) + '</span></div>';
+    '<span class="product-promo-save">' + productEscape(note) + '</span>' + termsLine + '</div>';
 }
 
-function renderProductCardPrice(product) {
-  var price = Number(product && product.sale_price) || 0;
-  if (!isProductPromo(product)) {
+function renderProductCardPrice(product, campaign) {
+  var price = campaign?.price ?? (Number(product.sale_price) || 0);
+  var regular = getProductRegularPrice(product);
+  if (!(price > 0 && regular > price)) {
     return '<div class="shop-product-price">' + productMoney(price) + '</div>';
   }
-  var regular = getProductRegularPrice(product);
   return '<div class="shop-product-price-row">' +
     '<div class="shop-product-price-line"><div class="shop-product-price">' + productMoney(price) + '</div>' +
     '<del class="shop-product-old-price">' + productMoney(regular) + '</del></div>' +
-    '<span class="shop-product-save">' + productEscape(product.promo_label || ('Poupa ' + productMoney(regular - price))) + '</span>' +
+    '<span class="shop-product-save">Poupa ' + productMoney(regular - price) + '</span>' +
   '</div>';
 }
 
@@ -137,7 +140,8 @@ function normalizeProductCartRows(rows) {
       variation: variation,
       try_on_sizes: storefrontTryOnSizes(row.try_on_sizes, variation),
       quantity: Number(row.quantity || row.qty) || 0,
-      price: Number(row.price) || 0
+      price: Number(row.price) || 0,
+      regular_price: Number(row.regular_price) || 0
     };
   }).filter(function(row) {
     return row.product_id && row.quantity > 0;
@@ -164,6 +168,7 @@ function saveProductPageCartToStorage() {
         variation: item.variation,
         try_on_sizes: item.try_on_sizes,
         price: Number(item.price) || 0,
+        regular_price: item.regular_price,
         qty: Number(item.quantity) || 0,
         quantity: Number(item.quantity) || 0
       };
@@ -201,6 +206,14 @@ function productPageUrl(productId, sharedLink) {
   return storefrontPromotions.passParams(url, sharedLink).toString();
 }
 
+function productPurchaseAmounts() {
+  var subtotal = (Number(productItem.sale_price) || 0) * productQuantity;
+  var regular = getProductRegularPrice(productItem) * productQuantity;
+  var campaign = storefrontPromotions.lineOffer(productPromotions,productItem,productQuantity);
+  var total = campaign?.price ?? subtotal;
+  return { regular:regular, subtotal:subtotal, total:total, campaign:campaign };
+}
+
 function getProductWhatsAppUrl() {
   if (!productItem || !productStore) return "";
   var phone = String(productStore.whatsapp_phone || "").replace(/\D/g, "").replace(/^00/, "");
@@ -209,6 +222,7 @@ function getProductWhatsAppUrl() {
   var name = productItem.name || "Produto";
   var reference = productItem.code ? " (ref. " + productItem.code + ")" : "";
   var outOfStock = Number(productItem.stock_shop) <= 0;
+  var amounts = productPurchaseAmounts();
   var message = ["Olá! Tenho interesse em " + name + reference + "."];
   if (productSelectedVariation) message.push("Tamanho/opção: " + productSelectedVariation + ".");
   var tryOnSizes = getProductTryOnSizes();
@@ -217,9 +231,14 @@ function getProductWhatsAppUrl() {
       [productSelectedVariation].concat(tryOnSizes).join(", ") + ".");
   }
   if (!outOfStock) {
-    var price = Number(productItem.sale_price) || 0;
-    message.push("Quantidade: " + productQuantity,
-      "Preço unitário: " + productMoney(price), "Subtotal: " + productMoney(price * productQuantity));
+    message.push("Quantidade: " + productQuantity);
+    if (amounts.regular > amounts.total) {
+      message.push("Preço normal dos artigos: " + productMoney(amounts.regular));
+      if (amounts.regular > amounts.subtotal) message.push("Promoção dos artigos: −" + productMoney(amounts.regular - amounts.subtotal));
+      if (amounts.campaign) message.push(amounts.campaign.offer.name + ": −" + productMoney(amounts.subtotal - amounts.total));
+      message.push("Poupança nos artigos: " + productMoney(amounts.regular - amounts.total));
+    }
+    message.push("Subtotal dos artigos: " + productMoney(amounts.total));
   }
   if (outOfStock) message.push("Podem avisar quando voltar a estar disponível?");
   else if (!productSelectedVariation && storefrontVariations(productItem).length) {
@@ -229,7 +248,7 @@ function getProductWhatsAppUrl() {
     if (zone) {
       message.push("Bairro: " + zone.name, zone.fee == null ? "Entrega a confirmar."
         : "Entrega: " + productMoney(zone.fee),
-      zone.fee == null ? "" : "Total a pagar na entrega: " + productMoney(Number(productItem.sale_price) * productQuantity + zone.fee));
+      zone.fee == null ? "" : "Total estimado na entrega: " + productMoney(amounts.total + zone.fee));
     } else {
       message.push("Podem confirmar a disponibilidade e o valor da entrega para o meu bairro?");
     }
@@ -238,7 +257,9 @@ function getProductWhatsAppUrl() {
   var promotion = productPromotions.find(function(offer) {
     return ["sale","flash","bundle"].includes(offer.kind) && storefrontPromotions.matches(offer, productItem);
   });
-  if (!outOfStock && (coupon || promotion)) message.push("Podem confirmar a oferta " + (coupon || promotion.name) + "?");
+  if (!outOfStock && (coupon || (promotion && !amounts.campaign))) {
+    message.push("Podem confirmar a oferta " + (coupon || promotion.name) + "?");
+  }
   message.push(productPageUrl(productItem.id, true));
   return "https://wa.me/" + phone + "?text=" + encodeURIComponent(message.filter(Boolean).join("\n"));
 }
@@ -254,6 +275,8 @@ function getProductDeliveryZone() {
 
 function updateProductDelivery(save, chosenArea) {
   var field = document.getElementById("productDeliveryArea");
+  var subtotal = document.getElementById("productOrderTotal");
+  if (subtotal) subtotal.textContent = productMoney(productPurchaseAmounts().total);
   if (!field) {
     updateProductWhatsAppLink();
     return;
@@ -274,7 +297,7 @@ function updateProductDelivery(save, chosenArea) {
   document.getElementById("productDeliveryTotal").textContent = !zone || zone.fee == null
     ? "Entrega a confirmar"
     : (zone.fee === 0 ? "Entrega grátis" : "Entrega " + productMoney(zone.fee)) +
-      " · Total na entrega " + productMoney(Number(productItem.sale_price) * productQuantity + zone.fee);
+      " · Total estimado na entrega " + productMoney(productPurchaseAmounts().total + zone.fee);
   var eta = document.getElementById("productDeliveryEta");
   if (eta) eta.textContent = zone ? "Prazo estimado: " + (zone.eta || "a confirmar") : "";
   updateProductWhatsAppLink();
@@ -466,11 +489,15 @@ function renderSimilarProducts() {
         var stockStatus = getProductStockStatus(item);
         var isOut = stockStatus.className === "is-out";
         var image = renderSimilarProductMedia(item, name);
+        var campaign = storefrontPromotions.unitOffer(productPromotions,item);
+        var price = campaign?.price ?? Number(item.sale_price);
 
         return '<article class="shop-product-card' + (isOut ? ' is-out' : '') + '" tabindex="0" role="link" onclick="openSimilarProduct(\'' + id + '\')" onkeydown="if(event.target===this&&(event.key===\'Enter\'||event.key===\' \')){event.preventDefault();openSimilarProduct(\'' + id + '\')}">' +
           '<div class="shop-product-media-wrap">' +
             image +
-            (isProductPromo(item) ? '<span class="shop-promo-badge">' + storefrontDiscountLabel(item.sale_price, getProductRegularPrice(item)) + '</span>' : '') +
+            (price > 0 && price < getProductRegularPrice(item) ?
+              '<span class="shop-promo-badge" data-similar-discount>' + storefrontDiscountLabel(price, getProductRegularPrice(item)) + '</span>' :
+              '<span class="shop-promo-badge" data-similar-discount hidden></span>') +
             '<span class="shop-stock-badge ' + stockStatus.className + '">' + productEscape(stockStatus.label) + '</span>' +
             '<span data-similar-campaign-product="' + id + '"></span>' +
           '</div>' +
@@ -478,7 +505,7 @@ function renderSimilarProducts() {
             '<strong title="' + name + '">' + name + '</strong>' +
             '<small title="' + category + '">' + category + '</small>' +
             '<span class="shop-product-stock-text">' + productEscape(stockStatus.text) + '</span>' +
-            renderProductCardPrice(item) +
+            '<div data-similar-price>' + renderSimilarPrice(item,campaign) + '</div>' +
           '</div>' +
           '<div class="shop-product-actions">' +
             '<button type="button" class="shop-view-btn" tabindex="-1">' + (isOut ? 'Ver produto esgotado' : 'Ver produto') + ' <span aria-hidden="true">&rarr;</span></button>' +
@@ -487,6 +514,13 @@ function renderSimilarProducts() {
       }).join("") +
     '</div>' +
   '</section>';
+}
+
+function renderSimilarPrice(item,campaign) {
+  var terms = campaign ? campaign.offer.name + ' · Em 1 artigo' : storefrontPromotions.offerTerms(
+    storefrontPromotions.productOffer(productPromotions,item,storefrontPromotions.id(productParam("oferta")),true));
+  return renderProductCardPrice(item,campaign) +
+    (terms ? '<small class="storefront-offer-card-note">' + productEscape(terms) + '</small>' : "");
 }
 
 function renderProductDescription(description) {
@@ -744,6 +778,15 @@ function renderProductPromotions() {
     var item = productStoreProducts.find(function(row) { return row.id === node.dataset.similarCampaignProduct; });
     var offer = item && storefrontPromotions.productOffer(productPromotions, item, selected);
     node.innerHTML = storefrontPromotions.cardBadges(offer, offer?.id === selected);
+    if (!item) return;
+    var campaign = storefrontPromotions.unitOffer(productPromotions,item);
+    var card = node.closest(".shop-product-card");
+    card.querySelector("[data-similar-price]").innerHTML = renderSimilarPrice(item,campaign);
+    var price = campaign?.price ?? Number(item.sale_price);
+    var regular = getProductRegularPrice(item);
+    var label = card.querySelector("[data-similar-discount]");
+    label.hidden = !(price > 0 && regular > price);
+    label.textContent = label.hidden ? "" : storefrontDiscountLabel(price,regular);
   });
   root.querySelectorAll("[data-campaign-slot]").forEach(function(node) {
     var slot = node.dataset.campaignSlot;
@@ -764,7 +807,8 @@ async function loadProductPromotions() {
     productPromotions = data.offers;
     productPromotionsOffset = data.offset;
     renderProductPromotions();
-    updateProductWhatsAppLink();
+    updateProductDelivery(false);
+    refreshProductCartQuote();
     clearInterval(productPromotionsTimer);
     if (productPromotions.some(function(offer) { return offer.ends_at; })) {
       productPromotionsTimer = setInterval(function() {
@@ -775,7 +819,8 @@ async function loadProductPromotions() {
         if (remaining.length !== productPromotions.length) {
           productPromotions = remaining;
           renderProductPromotions();
-          updateProductWhatsAppLink();
+          updateProductDelivery(false);
+          refreshProductCartQuote();
           loadProductPromotions();
         }
         var root = document.getElementById("productDetail");
@@ -825,6 +870,7 @@ function getCurrentProductCartItem() {
     variation: productSelectedVariation || "",
     try_on_sizes: getProductTryOnSizes(),
     quantity: productQuantity,
+    regular_price: getProductRegularPrice(productItem),
     price: Number(productItem.sale_price) || 0
   };
 }
@@ -891,10 +937,13 @@ function addProductToPageCart(checkout, afterSize) {
 
   if (existing) {
     existing.quantity += item.quantity;
+    existing.price = item.price;
+    existing.regular_price = item.regular_price;
   } else {
     productPageCart.push(item);
   }
 
+  var addedTotal = productPurchaseAmounts();
   productQuantity = 1;
   var qty = document.getElementById("productQuantity");
   var total = document.getElementById("productOrderTotal");
@@ -905,7 +954,8 @@ function addProductToPageCart(checkout, afterSize) {
   saveProductPageCartToStorage();
   renderProductCartState(!checkout);
   if (!checkout) {
-    storefrontCartNotice.show(key, item, (item.quantity > 1 ? item.quantity + " × " : "") + productMoney(item.price),
+    storefrontCartNotice.show(key, item, productMoney(addedTotal.total) +
+      (addedTotal.campaign ? " · " + addedTotal.campaign.offer.name + " no carrinho" : ""),
       openProductCartPopup, goToProductCheckout);
   }
   window.storefrontAnalytics?.track("cart_add", item.product_id, !!checkout);
@@ -952,6 +1002,7 @@ function openProductCartPopup() {
   renderProductCartState();
   popup.hidden = false;
   popup.inert = false;
+  refreshProductCartQuote();
   popup.classList.remove("is-closing");
   document.getElementById("productHeaderCart").setAttribute("aria-expanded", "true");
   requestAnimationFrame(function() {
@@ -1047,7 +1098,9 @@ function renderProductCartPopup() {
         productEscape(String(item.name || "").charAt(0).toUpperCase())) + '</span>' +
       '<div class="product-cart-popup-main">' +
         '<strong title="' + productEscape(item.name) + '">' + productEscape(item.name) + '</strong>' +
-        '<small>' + (meta ? productEscape(meta) + ' | ' : '') + productMoney(item.price) + '</small>' +
+        '<small>' + (meta ? productEscape(meta) + ' | ' : '') +
+          (item.regular_price > item.price ? '<del>' + productMoney(item.regular_price) + '</del> ' : '') +
+          productMoney(item.price) + '</small>' +
         tryOn +
       '</div>' +
       '<div class="product-cart-popup-actions">' +
@@ -1070,15 +1123,59 @@ function renderProductCartPopup() {
     '<div class="product-form-error" id="productCartStockNotice" role="alert"></div>' +
     '<div class="product-cart-popup-footer">' +
       '<span>Subtotal dos produtos</span>' +
-      '<strong>' + productMoney(getProductPageCartTotalOnly()) + '</strong>' +
+      '<div><del id="productCartOriginalSubtotal" hidden></del> ' +
+      '<strong id="productCartNetSubtotal">' + productMoney(getProductPageCartTotalOnly()) + '</strong></div>' +
     '</div>' +
+    '<div class="storefront-cart-savings product-cart-popup-footer" id="productCartSavings" hidden></div>' +
     '<button type="button" class="product-cart-popup-checkout" onclick="goToProductCheckout()"><span class="storefront-icon-label">Continuar pedido' + storefrontIcons.svg("arrow-right") + '</span></button>';
+}
+
+async function refreshProductCartQuote() {
+  var request = ++productCartPromoRequest;
+  var popup = document.getElementById("productCartPopup");
+  var footer = document.getElementById("productCartSavings");
+  if (!popup || popup.inert || !footer || !productStore) return;
+  var original = productPageCart.reduce(function(sum,item) {
+    return sum + Math.max(item.regular_price,item.price) * item.quantity;
+  },0);
+  var subtotal = getProductPageCartTotalOnly();
+  var coupon = productParam("cupao");
+  try { coupon ||= sessionStorage.getItem(getProductCartStorageKey() + ":coupon"); } catch (error) {}
+  coupon = storefrontPromotions.code(coupon);
+  function show(discount,names) {
+    var savings = original - subtotal + discount;
+    var total = document.getElementById("productCartNetSubtotal");
+    var oldTotal = document.getElementById("productCartOriginalSubtotal");
+    oldTotal.textContent = savings ? productMoney(original) : "";
+    oldTotal.hidden = !savings;
+    footer.hidden = !savings;
+    footer.textContent = savings ? "Poupa " + productMoney(savings) + (names.length ? " · " + names.join(" + ") : "") : "";
+    total.textContent = productMoney(subtotal - discount);
+  }
+  show(0,[]);
+  if (!coupon && !productPromotions.some(function(offer) { return ["sale","flash","bundle"].includes(offer.kind); })) return;
+  try {
+    var quote = await storefrontRpc("quote_storefront_campaigns",{
+      p_org_id:productStore.organization_id, p_area:null, p_code:coupon || null,
+      p_campaign:storefrontPromotions.id(productParam("oferta")) || null,
+      p_items:productPageCart.map(function(item) {
+        return {product_id:item.product_id,quantity:item.quantity,expected_price:item.price};
+      })
+    },AbortSignal.timeout(6500));
+    if (request !== productCartPromoRequest || popup.inert || !footer.isConnected) return;
+    var names = (quote?.awards || []).filter(function(award) { return Number(award.discount) > 0; })
+      .map(function(award) { return award.name; });
+    show(Number(quote?.discount) || 0,names);
+  } catch (error) {}
 }
 
 function renderProductCartState(justAdded) {
   var qty = getProductPageCartQty();
   storefrontRenderCartCount("productHeaderCartCount", qty);
-  if (document.getElementById("productCartPopup")) renderProductCartPopup();
+  if (document.getElementById("productCartPopup")) {
+    renderProductCartPopup();
+    refreshProductCartQuote();
+  }
   setProductFormError("");
   if (!justAdded) return;
 
