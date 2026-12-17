@@ -20,6 +20,7 @@ var onlineBannerStudio = (function() {
   var fontOptions = Object.entries(promo.fonts).map(function(row) { return [row[0],row[1][0]]; });
   var weightOptions = [[400,"Regular"],[500,"Médio"],[600,"Seminegrito"],[700,"Negrito"],[800,"Extra negrito"],[900,"Pesado"]];
   var placements = {
+    "Topo da loja":["header-announcement"],
     "Catálogo":["shop-top","shop-hero","shop-catalog","shop-grid","shop-end"],
     "Ficha do produto":["product-top","product-price","product-buy","product-end"],
     "Finalização":["cart-top"]
@@ -88,6 +89,16 @@ var onlineBannerStudio = (function() {
       }).join("") + '</fieldset>';
     }).join("");
     root.innerHTML =
+      group("Onde aparece na loja", '<p>Escolha uma ou várias posições. Prioridades mais altas aparecem primeiro na mesma posição.</p>' +
+        place + field("priority","Prioridade","range",[0,100]),true) +
+      '<fieldset id="campaign-announcement-fields" class="banner-settings-group" hidden><legend>Faixa acima do cabeçalho</legend>' +
+        field("announcement.showOffer","Incluir nome e condições da campanha","checkbox") +
+        field("announcement.showEnd","Mostrar a data de fim, se estiver definida","checkbox") +
+        '<label>Mensagens personalizadas<textarea class="form-input" id="campaign-announcement-copy" rows="3" maxlength="482"></textarea></label>' +
+        '<small class="online-field-help">Até 3 mensagens, uma por linha. No modo fixo aparece a primeira mensagem, junto dos dados da campanha se os ativar.</small>' +
+        field("announcement.mode","Animação","select",[["static","Fixa"],["scroll","Texto a desfilar"],["fade","Alternar com transição suave"]]) +
+        field("announcement.speed","Velocidade","select",[["slow","Lenta"],["normal","Normal"],["fast","Rápida"]]) +
+        '<small class="online-field-help">A faixa usa as cores Fundo inicial e Texto desta campanha.</small></fieldset>' +
       group("Estilo e cores",colors +
         '<div class="banner-color-grid">' + field("from","Fundo inicial","color") + field("to","Fundo final","color") +
         field("ink","Texto","color") + field("accent","Destaque e botão","color") + field("buttonInk","Texto do botão","color") + '</div>' +
@@ -112,9 +123,7 @@ var onlineBannerStudio = (function() {
         ["none","Sem movimento"],["fade","Aparecer"],["rise","Subir"],["sheen","Reflexo"]
       ]) + field("timer","Quando mostrar o contador","select",[["always","Durante toda a campanha"],["window","Nas últimas horas"],["date","Mostrar só a data"]]) +
         '<label id="campaign-countdown-field">Horas antes do fim<input class="form-input" type="number" id="campaign-countdown" min="1" max="720" value="24"></label>' +
-        field("digits","Movimento dos números","select",[["flip","Virar"],["slide","Deslizar"],["fade","Suavizar"],["none","Sem animação"]])) +
-      group("Onde aparece na loja", '<p>Escolha uma ou várias posições. Prioridades mais altas aparecem primeiro na mesma posição.</p>' +
-        place + field("priority","Prioridade","range",[0,100]),true);
+        field("digits","Movimento dos números","select",[["flip","Virar"],["slide","Deslizar"],["fade","Suavizar"],["none","Sem animação"]]));
   }
 
   function makeBadgeForm() {
@@ -330,7 +339,8 @@ var onlineBannerStudio = (function() {
         id("banner-preview-tools").querySelectorAll("[data-preview-mode]").forEach(function(button) {
           button.setAttribute("aria-pressed",String(button.dataset.previewMode === view));
         });
-      } else if (!event.target.hasAttribute("data-banner-replay")) return;
+      } else if (event.target.hasAttribute("data-banner-replay")) storefrontAnnouncement.render(id("announcement-preview"));
+      else return;
       lastPreview = "";
       onInput();
     });
@@ -361,7 +371,11 @@ var onlineBannerStudio = (function() {
     var resize = new ResizeObserver(sizePreview);
     resize.observe(id("banner-stage"));
     resize.observe(id("preview"));
-    editor.addEventListener("close",function() { clearInterval(interval); opening++; });
+    editor.addEventListener("close",function() {
+      clearInterval(interval);
+      storefrontAnnouncement.render(id("announcement-preview"));
+      opening++;
+    });
   }
 
   function load(offer) {
@@ -378,6 +392,7 @@ var onlineBannerStudio = (function() {
     id("icon-search").value = "";
     refreshIconChoices();
     root.querySelectorAll("[name=campaign_banner_slots]").forEach(function(input) { input.checked = d.slots.includes(input.value); });
+    id("announcement-copy").value = d.announcement.messages.join("\n");
     id("description").value = offer.rules.description || "";
     id("image").value = offer.rules.image || "";
     id("image-alt").value = d.secondImage;
@@ -393,6 +408,9 @@ var onlineBannerStudio = (function() {
     d.cardBadges = badgeDrafts.map(function(badge) { return Object.assign({},badge); });
     d.slots = Array.from(root.querySelectorAll("[name=campaign_banner_slots]:checked"),function(input) { return input.value; })
       .filter(function(slot) { return kind !== "shipping" || !slot.startsWith("product-"); });
+    d.announcement.messages = id("announcement-copy").value.split(/\r?\n/).map(function(message) {
+      return message.trim();
+    }).filter(Boolean);
     d.secondImage = id("image-alt").value.trim();
     return d;
   }
@@ -419,7 +437,8 @@ var onlineBannerStudio = (function() {
     }
     id("badge-preview-status").textContent = !badge ? "Adicione um selo para o posicionar no produto." :
       badge.visibility === "hide" ? "O selo selecionado está oculto." :
-      badge.visibility === "auto" && !d.slots.length ? "O selo selecionado aparece ao abrir o link da campanha." : "";
+      badge.visibility === "auto" && !d.slots.some(function(slot) { return slot !== "header-announcement"; })
+        ? "O selo selecionado aparece ao abrir o link da campanha." : "";
   }
 
   function paint(offer) {
@@ -430,6 +449,10 @@ var onlineBannerStudio = (function() {
     if (!active && panel.getAttribute("aria-pressed") === "true") displayPanel("rules");
     paintBadge(offer);
     id("banner-preview").hidden = !active || editor.dataset.bannerEditorMode === "badge";
+    var showAnnouncement = active && d.slots.includes("header-announcement");
+    id("announcement-fields").hidden = !showAnnouncement;
+    control("announcement.speed").disabled = d.announcement.mode === "static";
+    promo.renderAnnouncement(id("announcement-preview"),showAnnouncement && !id("banner-preview").hidden ? offer : null,{});
     if (id("banner-preview").hidden) return;
     root.querySelectorAll("[name=campaign_banner_slots]").forEach(function(input) {
       input.disabled = offer.kind === "shipping" && input.value.startsWith("product-");
@@ -443,16 +466,18 @@ var onlineBannerStudio = (function() {
     });
     id("countdown-field").hidden = d.timer !== "window";
     id("countdown").disabled = d.timer !== "window";
-    var slot = d.slots[0];
-    var demo = !offer.ends_at && d.timer !== "date";
+    var slot = d.slots.find(function(key) { return key !== "header-announcement"; });
+    var showCard = !!slot || !showAnnouncement;
+    var demo = showCard && !offer.ends_at && d.timer !== "date";
     var visual = demo ? Object.assign({},offer,{ends_at:new Date(previewEnd).toISOString()}) : offer;
-    var content = promo.paintBanner(visual,{preview:true},["product-price","product-buy","cart-top"].includes(slot));
+    var content = showCard ? promo.paintBanner(visual,{preview:true},["product-price","product-buy","cart-top"].includes(slot)) : "";
     if (lastPreview !== content) {
       lastPreview = content;
-      id("preview").innerHTML = content;
+      id("banner-card-preview").innerHTML = content;
     }
     id("banner-stage").dataset.previewMode = view;
-    id("banner-placement-preview").textContent = slot ? promo.slots[slot] : "Disponível pelo link da campanha";
+    id("banner-placement-preview").textContent = [showAnnouncement ? promo.slots["header-announcement"] : "",
+      slot ? promo.slots[slot] : ""].filter(Boolean).join(" · ") || "Disponível pelo link da campanha";
     id("banner-preview-note").textContent = demo ? "Contador de exemplo. Indique a data de fim para publicar." : "";
     promo.tick(id("preview"),0);
     sizePreview();

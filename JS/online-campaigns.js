@@ -23,7 +23,7 @@
     var kind = field("type", "sale");
     var mode = ["sale","flash","coupon","bundle"].includes(kind) ? field("mode","percent") : "fixed";
     var banner = onlineBannerStudio.read(kind);
-    var shop = banner.slots.some(function(slot) { return slot.startsWith("shop-"); });
+    var shop = banner.slots.some(function(slot) { return slot === "header-announcement" || slot.startsWith("shop-"); });
     var product = banner.slots.some(function(slot) { return slot.startsWith("product-"); });
     return {
       id:state.editing,
@@ -232,6 +232,17 @@
     if (data.rules.mode === "kit" && data.rules.products.length < 2) {
       showStatus("Escolha pelo menos dois artigos do conjunto.");
       return;
+    }
+    if (data.rules.design.slots.includes("header-announcement")) {
+      var announcement = data.rules.design.announcement;
+      if (announcement.messages.length > 3 || announcement.messages.some(function(message) { return message.length > 160; })) {
+        showStatus("Na faixa acima do cabeçalho, use até 3 mensagens de 160 caracteres.");
+        return;
+      }
+      if (!announcement.showOffer && !(announcement.showEnd && data.ends_at) && !announcement.messages.length) {
+        showStatus("Escreva uma mensagem para a faixa acima do cabeçalho ou ative os dados da campanha.");
+        return;
+      }
     }
     if ([data.rules.image,data.rules.design.secondImage].some(function(url) { return url && !storefrontPromotions.image(url); })) {
       showStatus("Use um endereço HTTPS para a imagem.");

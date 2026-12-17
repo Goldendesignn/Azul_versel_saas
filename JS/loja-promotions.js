@@ -116,39 +116,45 @@ function renderShopPromoFeedback(quote, delivery, subtotal) {
     delivery.fee === 0 ? "Entrega grátis." : "A verificar a entrega grátis…";
 }
 
+function shopCampaignUrl(offer) {
+  var url = new URL(location.href);
+  url.searchParams.set("oferta",offer.id);
+  url.searchParams.delete("voltar");
+  url.searchParams.delete("cart");
+  url.searchParams.delete("checkout");
+  url.hash = "ofertas";
+  return url.href;
+}
+
+function renderShopAnnouncement() {
+  var offer = storefrontPromotions.announcementOffer(shopPromotions,shopOfferId(),null,shopDeliveryZones);
+  storefrontPromotions.renderAnnouncement(document.getElementById("storefrontAnnouncement"),offer,
+    offer?.kind === "shipping" ? { open:showShopDeliveryRates } : offer && { href:shopCampaignUrl(offer) });
+}
+
 function renderShopPromotionBanner() {
+  renderShopAnnouncement();
   var selected = shopOfferId();
   var eligible = shopPromotions.filter(function(offer) {
-    return offer.kind !== "shipping" || shopDeliveryZones.some(function(zone) {
-      return zone.fee > 0 && (!offer.rules.zones.length || offer.rules.zones.includes(zone.name.toLowerCase()));
-    });
+    return offer.kind !== "shipping" || storefrontPromotions.shippingAvailable(offer,shopDeliveryZones);
   });
   var selectedOffer = eligible.find(function(row) { return row.id === selected; });
-  var link = function(row) {
-    var url = new URL(location.href);
-    url.searchParams.set("oferta",row.id);
-    url.searchParams.delete("voltar");
-    url.searchParams.delete("cart");
-    url.searchParams.delete("checkout");
-    url.hash = "ofertas";
-    return url.href;
-  };
   document.querySelectorAll("[data-campaign-slot]").forEach(function(root) {
     var slot = root.dataset.campaignSlot;
     var visible = storefrontPromotions.offersAt(eligible,slot);
     if (slot === "shop-catalog" && selectedOffer && ["sale","flash","bundle"].includes(selectedOffer.kind) &&
-      !storefrontPromotions.design(selectedOffer).slots.some(function(key) { return key.startsWith("shop-"); })) {
+      !storefrontPromotions.design(selectedOffer).slots.some(function(key) { return key === "header-announcement" || key.startsWith("shop-"); })) {
       visible.unshift(selectedOffer);
     }
     var offer = visible.find(function(row) { return row.id === selected; }) || visible[0];
     root.hidden = !offer;
     if (!offer) { root.replaceChildren(); return; }
     root.innerHTML = storefrontPromotions.paintBanner(offer, offer.kind === "shipping"
-      ? { scroll:"shopCustomerArea" } : { href:link(offer) }, slot === "cart-top") +
+      ? { scroll:"shopCustomerArea" } : { href:shopCampaignUrl(offer) }, slot === "cart-top") +
       (visible.length > 1 ? '<div class="storefront-campaign-links" aria-label="Outras campanhas">' +
         visible.filter(function(row) { return row.id !== offer.id; }).map(function(row) {
           if (row.kind === "shipping") return '<button type="button" data-offer-scroll="shopCustomerArea">' + storefrontPromotions.escape(row.name) + '</button>';
-          return '<a href="' + storefrontPromotions.escape(link(row)) + '">' + storefrontPromotions.escape(row.name) + '</a>';
+          return '<a href="' + storefrontPromotions.escape(shopCampaignUrl(row)) + '">' + storefrontPromotions.escape(row.name) + '</a>';
         }).join("") + '</div>' : "");
   });
   storefrontPromotions.tick(document, shopPromotionsOffset);
@@ -158,7 +164,7 @@ async function loadShopOfferProducts(offset) {
   var root = document.getElementById("shopOfferProducts");
   var grid = document.getElementById("shopOfferGrid");
   var more = document.getElementById("shopOfferMore");
-  var offer = shopPromotions.find(function(row) { return row.id === shopOfferId(); });
+  var offer = shopPromotions.find(function(row) { return row.id === shopOfferId() && ["sale","flash","bundle"].includes(row.kind); });
   root.hidden = !offer;
   if (!offer || !shopStore) return;
   var request = ++shopOfferPageRequest;

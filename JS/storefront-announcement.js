@@ -7,7 +7,7 @@ const storefrontAnnouncement = (() => {
   function normalize(value = {}) {
     const messages = Array.isArray(value?.messages) ? value.messages
       .filter(message => typeof message === "string")
-      .map(message => message.trim().slice(0, 160))
+      .map(message => message.trim().slice(0, 400))
       .filter(Boolean).slice(0, 4) : [];
     return {
       enabled: value?.enabled === true,
@@ -16,15 +16,15 @@ const storefrontAnnouncement = (() => {
       speed: Object.hasOwn(speeds, value?.speed) ? value.speed : "normal",
       background: color(value?.background),
       foreground: color(value?.foreground) || "#ffffff",
-      show_delivery: value?.show_delivery !== false
+      icon: storefrontIcons.has(value?.icon) ? value.icon : "truck"
     };
   }
 
-  function render(root, saved, onDelivery) {
+  function render(root, saved, action) {
     if (!root) return;
     const options = normalize(saved);
     const previous = active.get(root);
-    const key = JSON.stringify(options) + Boolean(onDelivery);
+    const key = JSON.stringify([options, action?.id, action?.label, action?.href]);
     if (previous?.key === key) return;
     previous?.stop();
     root.replaceChildren();
@@ -51,7 +51,7 @@ const storefrontAnnouncement = (() => {
     text.className = "storefront-announcement-text";
     const icon = document.createElement("span");
     icon.className = "storefront-announcement-icon";
-    icon.innerHTML = storefrontIcons.svg("truck");
+    icon.innerHTML = storefrontIcons.svg(options.icon);
     root.append(icon, viewport);
 
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -61,14 +61,17 @@ const storefrontAnnouncement = (() => {
     control.className = "storefront-announcement-control";
     if (animated) root.append(control);
 
-    if (options.show_delivery && onDelivery) {
-      const delivery = document.createElement("button");
-      delivery.type = "button";
-      delivery.className = "storefront-announcement-link";
-      delivery.textContent = "Ver tarifas";
-      if (typeof onDelivery === "function") delivery.addEventListener("click", () => onDelivery(delivery));
-      else delivery.disabled = true;
-      root.append(delivery);
+    if (action) {
+      const link = document.createElement(action.href ? "a" : "button");
+      link.className = "storefront-announcement-link";
+      link.textContent = action.label;
+      if (action.href) link.href = action.href;
+      else {
+        link.type = "button";
+        if (action.open) link.addEventListener("click", () => action.open(link));
+        else link.disabled = true;
+      }
+      root.append(link);
     }
 
     let index = 0;
@@ -123,5 +126,5 @@ const storefrontAnnouncement = (() => {
     refresh();
   }
 
-  return { normalize, render };
+  return { render };
 })();

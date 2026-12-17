@@ -18,6 +18,7 @@ var storefrontPromotions = (function() {
     mono:["Monoespaçada","Courier New, monospace"]
   };
   var slots = {
+    "header-announcement":"Faixa acima do cabeçalho",
     "shop-top":"Logo abaixo do cabeçalho",
     "shop-hero":"Entre o carrossel e os serviços",
     "shop-catalog":"Acima do catálogo",
@@ -174,6 +175,14 @@ var storefrontPromotions = (function() {
       motion:choice(value.motion,["none","fade","rise","sheen"],"none"),
       timer:choice(value.timer,["date","window","always"],Number(rules.countdown) > 0 ? "window" : "date"),
       digits:choice(value.digits,["flip","slide","fade","none"],"flip"),
+      announcement:{
+        messages:(Array.isArray(value.announcement?.messages) ? value.announcement.messages : [])
+          .map(function(message) { return text(message,160); }).filter(Boolean).slice(0,3),
+        showOffer:value.announcement?.showOffer !== false,
+        showEnd:value.announcement?.showEnd === true,
+        mode:choice(value.announcement?.mode,["static","scroll","fade"],"static"),
+        speed:choice(value.announcement?.speed,["slow","normal","fast"],"normal")
+      },
       cardBadges:cardBadgeList(value)
     };
   }
@@ -249,7 +258,8 @@ var storefrontPromotions = (function() {
       if (offer.rules.mode === "kit" && !offer.rules.products.includes(String(product.id))) continue;
       if (offer.id === selectedId) return offer;
       var banner = design(offer);
-      if ((includeHidden || banner.slots.length || banner.cardBadges.some(function(badge) { return badge.visibility === "show"; })) &&
+      if ((includeHidden || banner.slots.some(function(slot) { return slot !== "header-announcement"; }) ||
+        banner.cardBadges.some(function(badge) { return badge.visibility === "show"; })) &&
         banner.priority > priority) {
         featured = offer;
         priority = banner.priority;
@@ -277,8 +287,9 @@ var storefrontPromotions = (function() {
   function cardBadges(offer, linked) {
     if (!offer) return "";
     var d = design(offer);
+    var automatic = linked || d.slots.some(function(slot) { return slot !== "header-announcement"; });
     return d.cardBadges.filter(function(badge) {
-      return badge.visibility === "show" || (badge.visibility === "auto" && (linked || d.slots.length));
+      return badge.visibility === "show" || (badge.visibility === "auto" && automatic);
     }).map(function(badge) { return paintCardBadge(offer,badge); }).join("");
   }
   function offersAt(offers, slot, product) {
@@ -286,6 +297,39 @@ var storefrontPromotions = (function() {
       return ["sale","flash","bundle","shipping"].includes(offer.kind) &&
         (!product || (offer.kind !== "shipping" && matches(offer,product))) && design(offer).slots.includes(slot);
     }).sort(function(a,b) { return design(b).priority - design(a).priority; });
+  }
+  function shippingAvailable(offer,zones) {
+    return zones.some(function(zone) {
+      return zone.fee > 0 && (!offer.rules.zones.length || offer.rules.zones.includes(zone.name.toLowerCase()));
+    });
+  }
+  function announcementOffer(offers,selected,product,zones) {
+    var candidates = offersAt(offers,"header-announcement").filter(function(offer) {
+      return offer.kind === "shipping" ? shippingAvailable(offer,zones) :
+        !product || (Number(product.stock_shop) > 0 && matches(offer,product));
+    });
+    return candidates.find(function(offer) { return offer.id === selected; }) || candidates[0];
+  }
+  function renderAnnouncement(root,offer,action) {
+    if (!offer) {
+      storefrontAnnouncement.render(root);
+      return;
+    }
+    var d = design(offer);
+    var a = d.announcement;
+    var summary = a.showOffer ? [d.headline || offer.name, offerTerms(offer)] : [];
+    var end = Date.parse(offer.ends_at);
+    if (a.showEnd && Number.isFinite(end)) summary.push("Até " + clock.format(new Date(end)));
+    var messages = [summary.filter(Boolean).join(" · ")].concat(a.messages).filter(Boolean);
+    if (a.mode === "static") messages = [messages.slice(0,summary.length ? 2 : 1).join(" · ")];
+    storefrontAnnouncement.render(root,{
+      enabled:true, messages:messages, mode:a.mode, speed:a.speed,
+      background:d.from, foreground:d.ink,
+      icon:d.badgeIcon !== "none" ? d.badgeIcon : offer.kind === "shipping" ? "truck" : offer.kind === "flash" ? "zap" : "tag"
+    },d.ctaStyle !== "hidden" && action ? Object.assign({
+      label:d.cta || (offer.kind === "shipping" ? "Ver tarifas" : "Ver ofertas"),
+      id:offer.id
+    },action) : null);
   }
   function stock(offers, product) {
     var quantity = Number(product.stock_shop);
@@ -355,7 +399,8 @@ var storefrontPromotions = (function() {
   }
   return { id:id, code:code, image:image, matches:matches, escape:escape, currency:currency, passParams:passParams,
     load:load, paintBanner:paintBanner, stock:stock, offerTerms:offerTerms, design:design, fonts:fonts, slots:slots,
-    offersAt:offersAt, productOffer:productOffer, unitOffer:unitOffer, lineOffer:lineOffer, regularPrice:regularPrice,
+    offersAt:offersAt, shippingAvailable:shippingAvailable, announcementOffer:announcementOffer, renderAnnouncement:renderAnnouncement,
+    productOffer:productOffer, unitOffer:unitOffer, lineOffer:lineOffer, regularPrice:regularPrice,
     cardBadges:cardBadges, maxCardBadges:maxCardBadges, tick:tick };
 }());
 

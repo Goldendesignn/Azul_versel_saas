@@ -55,10 +55,16 @@
 }
 
 .storefront-announcement .storefront-announcement-link {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 34%;
+  overflow-wrap: anywhere;
   padding: 2px 3px;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.storefront-announcement .storefront-announcement-link:visited { color: inherit; }
 
 .storefront-announcement .storefront-announcement-control {
   min-width: 28px;

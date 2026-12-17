@@ -198,9 +198,17 @@ function applyProductBranding(store) {
 }
 
 function renderProductAnnouncement() {
-  var preferences = productStore?.storefront_preferences;
-  storefrontAnnouncement.render(document.getElementById("storefrontAnnouncement"),
-    preferences?.delivery_announcement, storefrontDeliveryZones(preferences).length ? showProductDeliveryRates : null);
+  var offer = storefrontPromotions.announcementOffer(productPromotions,storefrontPromotions.id(productParam("oferta")),
+    productItem,storefrontDeliveryZones(productStore?.storefront_preferences));
+  var action;
+  if (offer?.kind === "shipping") action = { open:showProductDeliveryRates };
+  else if (offer) {
+    var url = new URL(productCatalogUrl());
+    url.searchParams.set("oferta",offer.id);
+    url.hash = "ofertas";
+    action = { href:url.href };
+  }
+  storefrontPromotions.renderAnnouncement(document.getElementById("storefrontAnnouncement"),offer,action);
 }
 
 function productPageUrl(productId, sharedLink) {
@@ -775,6 +783,7 @@ function renderProductDetail() {
 function renderProductPromotions() {
   var root = document.getElementById("productDetail");
   if (!productItem) return;
+  renderProductAnnouncement();
   var stock = root.querySelector("#productPromotionStock");
   if (!stock) return;
   root.querySelector("#productPublishedPrice").innerHTML = renderProductPriceBlock(productItem);
@@ -1288,7 +1297,7 @@ window.addEventListener("storage", async function(event) {
     }
     var preferencesChanged = update.delivery_zones_changed || update.try_on_sizes_changed;
     if (update.organization_id !== productStore.organization_id ||
-      (update.product_id !== productItem.id && !preferencesChanged && !update.delivery_announcement_changed)) return;
+      (update.product_id !== productItem.id && !preferencesChanged)) return;
     var request = ++productSizeRefresh;
     var org = productParam("org");
     var slug = productParam("loja");
@@ -1298,10 +1307,9 @@ window.addEventListener("storage", async function(event) {
     var next = data.products.find(function(item) { return item.id === productId; });
     if (!next) return;
     writeStorefrontCache(org, slug, productId, data);
-    if (preferencesChanged || update.delivery_announcement_changed) {
+    if (preferencesChanged) {
       productStore.storefront_preferences = data.store?.storefront_preferences;
-      renderProductAnnouncement();
-      if (preferencesChanged) renderProductDetail();
+      renderProductDetail();
       return;
     }
     if (JSON.stringify(storefrontVariations(next)) === JSON.stringify(storefrontVariations(productItem))) return;

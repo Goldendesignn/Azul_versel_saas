@@ -320,8 +320,6 @@ function applyShopBranding(store, saveCache) {
   document.querySelector(".shop-brand img").src = logoUrl;
   renderShopHero(store);
   setShopDeliveryZones(storefrontDeliveryZones(store.storefront_preferences));
-  storefrontAnnouncement.render(document.getElementById("storefrontAnnouncement"),
-    store.storefront_preferences?.delivery_announcement, shopDeliveryZones.length ? showShopDeliveryRates : null);
   var services = document.getElementById("shopServiceBar");
   var support = document.getElementById("shopSupportLink");
   var phone = normalizeShopPhone(store.whatsapp_phone).replace(/^00/, "");
@@ -405,6 +403,7 @@ function getShopCustomerData() {
 
 function setShopDeliveryZones(zones) {
   shopDeliveryZones = zones;
+  renderShopAnnouncement();
   document.getElementById("shopDeliveryZones").innerHTML = zones.map(function(zone) {
     return '<option value="' + shopEscape(zone.name) + '">' + (zone.fee == null ? "A confirmar" : shopMoney(zone.fee)) + '</option>';
   }).join("");
