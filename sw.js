@@ -1,4 +1,4 @@
-const AZUL_CACHE = "azul-pwa-v197";
+const AZUL_CACHE = "azul-pwa-v198";
 
 const AZUL_STATIC_ASSETS = [
   "/",
@@ -19,6 +19,7 @@ const AZUL_STATIC_ASSETS = [
   "/CSS/storefront-promotions.css",
   "/CSS/storefront-icons.css",
   "/CSS/storefront-delivery.css",
+  "/CSS/storefront-announcement.css",
   "/CSS/online-sales-tools.css",
   "/CSS/produto.css",
   "/CSS/fidelidade.css",
@@ -43,6 +44,7 @@ const AZUL_STATIC_ASSETS = [
   "/JS/storefront-promotions.js",
   "/JS/storefront-icons.js",
   "/JS/storefront-delivery.js",
+  "/JS/storefront-announcement.js",
   "/JS/loja-promotions.js",
   "/JS/storefront-meta.js",
   "/JS/storefront-analytics.js",

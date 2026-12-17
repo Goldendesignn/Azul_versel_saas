@@ -129,6 +129,7 @@
   <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="stylesheet" href="CSS/storefront-icons.css">
   <link rel="stylesheet" href="CSS/storefront-delivery.css">
+  <link rel="stylesheet" href="CSS/storefront-announcement.css">
   <link rel="stylesheet" href="CSS/online-sales-tools.css">
 </head>
 <body>
@@ -1707,6 +1708,47 @@
                   </div>
                 </div>
               </div>
+
+              <details class="form-group online-wide online-store-preferences" id="online-announcement" oninput="previewOnlineAnnouncement(true)" ontoggle="previewOnlineAnnouncement()">
+                <summary>Faixa de avisos e entrega</summary>
+                <label class="online-announcement-toggle">
+                  <input type="checkbox" id="online-announcement-enabled"> Mostrar acima do cabeçalho da loja
+                </label>
+                <label class="form-label" for="online-announcement-messages">Mensagens</label>
+                <textarea class="form-input" id="online-announcement-messages" rows="3" maxlength="643" placeholder="Ex.: Consulte o preço da entrega no seu bairro"></textarea>
+                <small class="online-field-help">Até 4 mensagens, uma por linha, com 160 caracteres cada. No modo fixo aparece a primeira mensagem.</small>
+                <div class="online-announcement-fields">
+                  <div>
+                    <label class="form-label" for="online-announcement-mode">Animação</label>
+                    <select class="form-input" id="online-announcement-mode">
+                      <option value="static">Fixa</option>
+                      <option value="scroll">Texto a desfilar</option>
+                      <option value="fade">Alternar com transição suave</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="form-label" for="online-announcement-speed">Velocidade</label>
+                    <select class="form-input" id="online-announcement-speed">
+                      <option value="slow">Lenta</option>
+                      <option value="normal" selected>Normal</option>
+                      <option value="fast">Rápida</option>
+                    </select>
+                  </div>
+                  <div class="online-color-row">
+                    <input type="color" id="online-announcement-background" value="#071e4f">
+                    <label for="online-announcement-background">Fundo</label>
+                  </div>
+                  <div class="online-color-row">
+                    <input type="color" id="online-announcement-foreground" value="#ffffff">
+                    <label for="online-announcement-foreground">Texto</label>
+                  </div>
+                </div>
+                <label class="online-announcement-toggle">
+                  <input type="checkbox" id="online-announcement-delivery" checked> Mostrar botão «Ver tarifas»
+                </label>
+                <p class="form-label" id="online-announcement-preview-label" hidden>Pré-visualização</p>
+                <div class="storefront-announcement" id="online-announcement-preview" aria-labelledby="online-announcement-preview-label" hidden></div>
+              </details>
 
               <details class="form-group online-wide online-store-preferences">
                 <summary>Guias de tamanhos</summary>
@@ -4467,6 +4509,7 @@
 <script src="JS/push-config.js"></script>
 <script src="JS/storefront.js"></script>
 <script src="JS/storefront-icons.js"></script>
+<script src="JS/storefront-announcement.js"></script>
 <script src="JS/storefront-promotions.js"></script>
 <script src="JS/luanda-delivery-places.js"></script>
 <script src="JS/online-delivery-zones.js"></script>

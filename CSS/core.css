@@ -14266,6 +14266,11 @@ body.approval-locked header {
 }
 .online-store-preferences[open] label { display: block; margin-top: 12px; }
 .online-store-preferences textarea { width: 100%; resize: vertical; }
+.online-announcement-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
+.online-announcement-fields .online-color-row { margin-top: 8px; }
+.online-store-preferences[open] .online-announcement-fields .online-color-row label { margin-top: 0; }
+.online-store-preferences .storefront-announcement { border-radius: 8px; }
+#online-announcement-preview-label { margin-top: 10px; }
 
 .online-finance { min-width: 0; }
 .online-finance .card-title {

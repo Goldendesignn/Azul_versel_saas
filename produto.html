@@ -79,29 +79,34 @@
   <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="stylesheet" href="CSS/storefront-icons.css">
   <link rel="stylesheet" href="CSS/storefront-delivery.css">
+  <link rel="stylesheet" href="CSS/storefront-announcement.css">
   <script src="JS/supabase.js" defer></script>
   <script src="JS/storefront.js" defer></script>
   <script src="JS/storefront-icons.js" defer></script>
   <script src="JS/storefront-promotions.js" defer></script>
   <script src="JS/storefront-delivery.js" defer></script>
+  <script src="JS/storefront-announcement.js" defer></script>
   <script src="JS/storefront-analytics.js" defer></script>
   <script src="JS/storefront-meta.js" defer></script>
   <script src="JS/produto.js" defer></script>
 </head>
 <body>
   <main class="product-page-shell">
-    <header class="product-page-header">
-      <a class="product-mobile-back" id="productMobileBack" href="loja.html" aria-label="Voltar ao catálogo"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#arrow-left"></use></svg></a>
-      <a class="product-store-brand" id="productBrandLink" href="loja.html">
-        <img src="Assets/icon-192.png" id="productStoreLogo" alt="">
-        <strong id="productStoreName">Loja Azul</strong>
-      </a>
-      <nav class="storefront-header-nav" aria-label="Navegação da loja">
-        <a id="productCatalogueLink" href="loja.html"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#layout-grid"></use></svg>Catálogo</a>
-        <button type="button" class="storefront-cart-trigger" id="productHeaderCart" onclick="toggleProductHeaderCart()"
-          aria-label="Carrinho" aria-describedby="productHeaderCartCount" aria-controls="productCartPopup" aria-expanded="false"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#shopping-bag"></use></svg><span class="storefront-cart-label">Carrinho</span><span class="storefront-cart-count" id="productHeaderCartCount">0</span></button>
-      </nav>
-    </header>
+    <div class="storefront-header-group">
+      <aside id="storefrontAnnouncement" class="storefront-announcement" aria-label="Avisos da loja" hidden></aside>
+      <header class="product-page-header">
+        <a class="product-mobile-back" id="productMobileBack" href="loja.html" aria-label="Voltar ao catálogo"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#arrow-left"></use></svg></a>
+        <a class="product-store-brand" id="productBrandLink" href="loja.html">
+          <img src="Assets/icon-192.png" id="productStoreLogo" alt="">
+          <strong id="productStoreName">Loja Azul</strong>
+        </a>
+        <nav class="storefront-header-nav" aria-label="Navegação da loja">
+          <a id="productCatalogueLink" href="loja.html"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#layout-grid"></use></svg>Catálogo</a>
+          <button type="button" class="storefront-cart-trigger" id="productHeaderCart" onclick="toggleProductHeaderCart()"
+            aria-label="Carrinho" aria-describedby="productHeaderCartCount" aria-controls="productCartPopup" aria-expanded="false"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#shopping-bag"></use></svg><span class="storefront-cart-label">Carrinho</span><span class="storefront-cart-count" id="productHeaderCartCount">0</span></button>
+        </nav>
+      </header>
+    </div>
 
     <section class="product-detail" id="productDetail">
       <div class="product-loading">A carregar produto...</div>

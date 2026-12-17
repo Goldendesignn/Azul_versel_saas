@@ -320,6 +320,8 @@ function applyShopBranding(store, saveCache) {
   document.querySelector(".shop-brand img").src = logoUrl;
   renderShopHero(store);
   setShopDeliveryZones(storefrontDeliveryZones(store.storefront_preferences));
+  storefrontAnnouncement.render(document.getElementById("storefrontAnnouncement"),
+    store.storefront_preferences?.delivery_announcement, shopDeliveryZones.length ? showShopDeliveryRates : null);
   var services = document.getElementById("shopServiceBar");
   var support = document.getElementById("shopSupportLink");
   var phone = normalizeShopPhone(store.whatsapp_phone).replace(/^00/, "");

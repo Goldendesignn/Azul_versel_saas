@@ -8926,6 +8926,7 @@ function openPhoneScannerLink() {
 }
 
 var onlineStoreSettings = null;
+var onlineAnnouncementDirty = false;
 var onlineSelectedProductIds = {};
 var onlineStoreLink = "";
 var onlineStoreLoading = false;
@@ -9402,6 +9403,16 @@ function applyOnlineStoreForm(settings) {
   updateOnlineLogoPreview(logoUrl ? logoUrl.value : "");
   if (showStock) showStock.checked = settings.show_stock !== false;
   var preferences = settings.storefront_preferences || {};
+  var announcement = storefrontAnnouncement.normalize(preferences.delivery_announcement);
+  document.getElementById("online-announcement-enabled").checked = announcement.enabled;
+  document.getElementById("online-announcement-messages").value = announcement.messages.join("\n");
+  document.getElementById("online-announcement-mode").value = announcement.mode;
+  document.getElementById("online-announcement-speed").value = announcement.speed;
+  document.getElementById("online-announcement-background").value = announcement.background || color;
+  document.getElementById("online-announcement-foreground").value = announcement.foreground;
+  document.getElementById("online-announcement-delivery").checked = announcement.show_delivery;
+  onlineAnnouncementDirty = false;
+  previewOnlineAnnouncement();
   var tryOnSizes = document.getElementById("online-try-on-sizes");
   if (tryOnSizes) tryOnSizes.checked = preferences.try_on_sizes_enabled === true;
   var guides = document.getElementById("online-size-guides");
@@ -10323,6 +10334,14 @@ async function saveOnlineStoreSettings() {
     product_ids: productIds
   };
   try {
+    if (onlineAnnouncementDirty) {
+      var announcement = readOnlineAnnouncement();
+      if (announcement.enabled && !announcement.messages.length) throw new Error("Escreva pelo menos uma mensagem para mostrar a faixa.");
+      if (announcement.messages.length > 4 || announcement.messages.some(function(message) { return message.length > 160; })) {
+        throw new Error("Use até 4 mensagens com 160 caracteres cada na faixa de avisos.");
+      }
+      payload.delivery_announcement = storefrontAnnouncement.normalize(announcement);
+    }
     var result = await supabaseClient.rpc("save_online_store_configuration", {
       p_settings: payload,
       p_size_guides: readOnlineSizeGuides()
@@ -10340,6 +10359,7 @@ async function saveOnlineStoreSettings() {
         organization_id: organizationId,
         slug: onlineStoreSettings.slug || "",
         try_on_sizes_changed: previousTryOn !== (onlineStoreSettings.storefront_preferences?.try_on_sizes_enabled === true),
+        delivery_announcement_changed: !!payload.delivery_announcement,
         at: Date.now()
       }));
     } catch (storageError) {}
@@ -10352,6 +10372,30 @@ async function saveOnlineStoreSettings() {
       setOnlineStoreStatus("Executa SQL/online_store.sql no Supabase.", true);
     }
   }
+}
+
+function readOnlineAnnouncement() {
+  return {
+    enabled: document.getElementById("online-announcement-enabled").checked,
+    messages: document.getElementById("online-announcement-messages").value.split(/\r?\n/)
+      .map(function(message) { return message.trim(); }).filter(Boolean),
+    mode: document.getElementById("online-announcement-mode").value,
+    speed: document.getElementById("online-announcement-speed").value,
+    background: document.getElementById("online-announcement-background").value,
+    foreground: document.getElementById("online-announcement-foreground").value,
+    show_delivery: document.getElementById("online-announcement-delivery").checked
+  };
+}
+
+function previewOnlineAnnouncement(edited) {
+  if (edited) onlineAnnouncementDirty = true;
+  var options = readOnlineAnnouncement();
+  var speed = document.getElementById("online-announcement-speed");
+  speed.disabled = options.mode === "static";
+  var preview = document.getElementById("online-announcement-preview");
+  options.enabled = options.enabled && document.getElementById("online-announcement").open;
+  storefrontAnnouncement.render(preview, options, true);
+  document.getElementById("online-announcement-preview-label").hidden = preview.hidden;
 }
 
 function readOnlineSizeGuides() {

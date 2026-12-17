@@ -70,11 +70,13 @@
   <link rel="stylesheet" href="CSS/storefront-promotions.css">
   <link rel="stylesheet" href="CSS/storefront-icons.css">
   <link rel="stylesheet" href="CSS/storefront-delivery.css">
+  <link rel="stylesheet" href="CSS/storefront-announcement.css">
   <script src="JS/supabase.js" defer></script>
   <script src="JS/storefront.js" defer></script>
   <script src="JS/storefront-icons.js" defer></script>
   <script src="JS/storefront-promotions.js" defer></script>
   <script src="JS/storefront-delivery.js" defer></script>
+  <script src="JS/storefront-announcement.js" defer></script>
   <script src="JS/loja-promotions.js" defer></script>
   <script src="JS/storefront-analytics.js" defer></script>
   <script src="JS/storefront-meta.js" defer></script>
@@ -82,21 +84,24 @@
 </head>
 <body>
   <main class="shop-shell" id="inicio">
-    <header class="shop-header">
-      <a class="shop-brand" href="#inicio">
-        <img src="Assets/icon-192.png" alt="">
-        <strong id="shopName">Loja Azul</strong>
-      </a>
-      <form class="shop-search" id="shopSearchForm" role="search">
-        <input type="search" id="shopSearch" aria-label="Pesquisar produtos" maxlength="120" placeholder="Pesquisar produtos" enterkeyhint="search">
-        <button type="submit" aria-label="Pesquisar"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#search"></use></svg></button>
-      </form>
-      <nav class="storefront-header-nav" aria-label="Navegação da loja">
-        <a class="shop-category-jump" href="#shopCategoryTrack" aria-label="Categorias"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#layout-grid"></use></svg><span>Categorias</span></a>
-        <button type="button" class="storefront-cart-trigger" id="shopHeaderCart" onclick="openShopCart()"
-          aria-label="Carrinho" aria-describedby="shopHeaderCartCount" aria-controls="shopCart" aria-haspopup="dialog"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#shopping-bag"></use></svg><span class="storefront-cart-label">Carrinho</span><span class="storefront-cart-count" id="shopHeaderCartCount">0</span></button>
-      </nav>
-    </header>
+    <div class="storefront-header-group">
+      <aside id="storefrontAnnouncement" class="storefront-announcement" aria-label="Avisos da loja" hidden></aside>
+      <header class="shop-header">
+        <a class="shop-brand" href="#inicio">
+          <img src="Assets/icon-192.png" alt="">
+          <strong id="shopName">Loja Azul</strong>
+        </a>
+        <form class="shop-search" id="shopSearchForm" role="search">
+          <input type="search" id="shopSearch" aria-label="Pesquisar produtos" maxlength="120" placeholder="Pesquisar produtos" enterkeyhint="search">
+          <button type="submit" aria-label="Pesquisar"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#search"></use></svg></button>
+        </form>
+        <nav class="storefront-header-nav" aria-label="Navegação da loja">
+          <a class="shop-category-jump" href="#shopCategoryTrack" aria-label="Categorias"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#layout-grid"></use></svg><span>Categorias</span></a>
+          <button type="button" class="storefront-cart-trigger" id="shopHeaderCart" onclick="openShopCart()"
+            aria-label="Carrinho" aria-describedby="shopHeaderCartCount" aria-controls="shopCart" aria-haspopup="dialog"><svg class="storefront-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="/Assets/storefront-icons.svg#shopping-bag"></use></svg><span class="storefront-cart-label">Carrinho</span><span class="storefront-cart-count" id="shopHeaderCartCount">0</span></button>
+        </nav>
+      </header>
+    </div>
 
     <div class="storefront-campaign-region" data-campaign-slot="shop-top" hidden></div>
     <section class="shop-hero" id="shopHero" aria-label="Destaques da loja">

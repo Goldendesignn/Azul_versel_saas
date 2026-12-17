@@ -191,9 +191,16 @@ function applyProductBranding(store) {
   var image = document.getElementById("productStoreLogo");
   if (name) name.textContent = store.store_name || "Loja Azul";
   if (image) image.src = logo;
+  renderProductAnnouncement();
   document.title = productItem && productItem.name
     ? productItem.name + " | " + (store.store_name || "Loja")
     : (store.store_name || "Loja Azul");
+}
+
+function renderProductAnnouncement() {
+  var preferences = productStore?.storefront_preferences;
+  storefrontAnnouncement.render(document.getElementById("storefrontAnnouncement"),
+    preferences?.delivery_announcement, storefrontDeliveryZones(preferences).length ? showProductDeliveryRates : null);
 }
 
 function productPageUrl(productId, sharedLink) {
@@ -1281,7 +1288,7 @@ window.addEventListener("storage", async function(event) {
     }
     var preferencesChanged = update.delivery_zones_changed || update.try_on_sizes_changed;
     if (update.organization_id !== productStore.organization_id ||
-      (update.product_id !== productItem.id && !preferencesChanged)) return;
+      (update.product_id !== productItem.id && !preferencesChanged && !update.delivery_announcement_changed)) return;
     var request = ++productSizeRefresh;
     var org = productParam("org");
     var slug = productParam("loja");
@@ -1291,9 +1298,10 @@ window.addEventListener("storage", async function(event) {
     var next = data.products.find(function(item) { return item.id === productId; });
     if (!next) return;
     writeStorefrontCache(org, slug, productId, data);
-    if (preferencesChanged) {
+    if (preferencesChanged || update.delivery_announcement_changed) {
       productStore.storefront_preferences = data.store?.storefront_preferences;
-      renderProductDetail();
+      renderProductAnnouncement();
+      if (preferencesChanged) renderProductDetail();
       return;
     }
     if (JSON.stringify(storefrontVariations(next)) === JSON.stringify(storefrontVariations(productItem))) return;
