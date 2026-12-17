@@ -452,7 +452,7 @@ var onlineBannerStudio = (function() {
     var showAnnouncement = active && d.slots.includes("header-announcement");
     id("announcement-fields").hidden = !showAnnouncement;
     control("announcement.speed").disabled = d.announcement.mode === "static";
-    promo.renderAnnouncement(id("announcement-preview"),showAnnouncement && !id("banner-preview").hidden ? offer : null,{});
+    promo.renderAnnouncement(id("announcement-preview"),showAnnouncement && !id("banner-preview").hidden ? offer : null);
     if (id("banner-preview").hidden) return;
     root.querySelectorAll("[name=campaign_banner_slots]").forEach(function(input) {
       input.disabled = offer.kind === "shipping" && input.value.startsWith("product-");

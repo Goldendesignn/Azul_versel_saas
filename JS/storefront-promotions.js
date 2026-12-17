@@ -326,7 +326,7 @@ var storefrontPromotions = (function() {
       enabled:true, messages:messages, mode:a.mode, speed:a.speed,
       background:d.from, foreground:d.ink,
       icon:d.badgeIcon !== "none" ? d.badgeIcon : offer.kind === "shipping" ? "truck" : offer.kind === "flash" ? "zap" : "tag"
-    },d.ctaStyle !== "hidden" && action ? Object.assign({
+    },action ? Object.assign({
       label:d.cta || (offer.kind === "shipping" ? "Ver tarifas" : "Ver ofertas"),
       id:offer.id
     },action) : null);

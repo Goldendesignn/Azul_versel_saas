@@ -52,7 +52,18 @@ const storefrontAnnouncement = (() => {
     const icon = document.createElement("span");
     icon.className = "storefront-announcement-icon";
     icon.innerHTML = storefrontIcons.svg(options.icon);
-    root.append(icon, viewport);
+    const target = document.createElement(action?.href ? "a" : action?.open ? "button" : "div");
+    target.className = "storefront-announcement-target";
+    if (action?.href || action?.open) {
+      target.setAttribute("aria-label", options.messages[0] + " · " + action.label);
+      if (action.href) target.href = action.href;
+      else {
+        target.type = "button";
+        target.addEventListener("click", () => action.open(target));
+      }
+    }
+    target.append(icon, viewport);
+    root.append(target);
 
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const animated = options.mode === "scroll" || (options.mode === "fade" && options.messages.length > 1);
@@ -60,19 +71,6 @@ const storefrontAnnouncement = (() => {
     control.type = "button";
     control.className = "storefront-announcement-control";
     if (animated) root.append(control);
-
-    if (action) {
-      const link = document.createElement(action.href ? "a" : "button");
-      link.className = "storefront-announcement-link";
-      link.textContent = action.label;
-      if (action.href) link.href = action.href;
-      else {
-        link.type = "button";
-        if (action.open) link.addEventListener("click", () => action.open(link));
-        else link.disabled = true;
-      }
-      root.append(link);
-    }
 
     let index = 0;
     let timer;
